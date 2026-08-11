@@ -1,0 +1,227 @@
+"""System-instruction assembly: the pipeline that makes the assistant *someone*.
+
+The underlying model is stateless between reconnects; this assembly is what
+makes it feel continuous, self-aware and personal. It is rebuilt fresh on
+every (re)connect as a pipeline of NAMED STEPS, each individually guarded:
+
+* one broken step can never stop the assistant from connecting — it is
+  skipped, logged, and recorded in the report;
+* the report says exactly what was injected, so a self-audit (or ``--check``)
+  can verify the prompt's composition instead of trusting it.
+
+Step order matters and is the same as the previous project's: dynamic context
+first, the base personality LAST, so live facts always precede persona.
+
+Steps present now: time, identity, capability_manifest, long_term_memory,
+dialect, episodes, journal_tail, self_prompt_discipline, base_personality.
+Still to come from the old pipeline — lessons, the capability catalog,
+self-model, brain bridge, feature hub, browser roster, doctrine, boot digest —
+each lands with its subsystem as one more entry in :data:`STEPS`.
+"""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, field
+from datetime import datetime
+from pathlib import Path
+
+from muharraqi.core.tools import ToolSpec
+from muharraqi.kernel.personality import BASE_PERSONALITY
+from muharraqi.memory import dialect as dialect_store
+from muharraqi.memory import episodes as episode_store
+from muharraqi.memory import facts as facts_store
+from muharraqi.memory import journal as journal_store
+
+__all__ = [
+    "STEPS",
+    "AssembledPrompt",
+    "PromptContext",
+    "StepReport",
+    "assemble",
+]
+
+_log = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True, slots=True)
+class PromptContext:
+    """Everything the steps may draw on. Grows as subsystems land."""
+
+    tools: Sequence[ToolSpec] = field(default_factory=tuple)
+    assistant_name: str = "محرقي (Muharraqi)"
+    user_name: str = "Ahmed"
+    #: The persona text used by the final step. A settings override replaces
+    #: this; the pipeline around it stays the same either way.
+    base_personality: str = BASE_PERSONALITY
+    #: Injectable so tests can pin the clock.
+    now: Callable[[], datetime] = datetime.now
+    #: Where the memory stores live. ``None`` uses the configured default;
+    #: tests pass a scratch directory so no real memory leaks into a prompt.
+    data_root: Path | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class StepReport:
+    """What one step contributed - the unit of the self-audit."""
+
+    name: str
+    injected: bool
+    chars: int = 0
+    error: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class AssembledPrompt:
+    """The instruction plus an honest account of how it was put together."""
+
+    text: str
+    steps: tuple[StepReport, ...]
+
+    @property
+    def injected_names(self) -> tuple[str, ...]:
+        return tuple(step.name for step in self.steps if step.injected)
+
+    @property
+    def failed_names(self) -> tuple[str, ...]:
+        return tuple(step.name for step in self.steps if step.error is not None)
+
+    def summary(self) -> str:
+        """One line for ``--check`` and logs: what actually got injected."""
+        parts = f"{len(self.injected_names)} part(s): {', '.join(self.injected_names)}"
+        if self.failed_names:
+            parts += f"  [FAILED: {', '.join(self.failed_names)}]"
+        return parts
+
+
+# ── The steps, in injection order ────────────────────────────────────────────
+
+
+def step_time(ctx: PromptContext) -> str:
+    """Live date and time, so 'tomorrow' and 'in an hour' mean something."""
+    stamp = ctx.now().strftime("%A, %B %d, %Y — %I:%M %p")
+    return (
+        "[CURRENT DATE & TIME]\n"
+        f"Right now it is: {stamp}\n"
+        "Use this to calculate exact times for reminders.\n"
+    )
+
+
+def step_identity(ctx: PromptContext) -> str:
+    """Names outrank anything hardcoded in the personality text."""
+    return (
+        "[IDENTITY]\n"
+        f"Your name is {ctx.assistant_name}. "
+        f"Always refer to yourself as {ctx.assistant_name}.\n"
+        f"Your owner is {ctx.user_name}. Serve him first.\n"
+    )
+
+
+def step_capability_manifest(ctx: PromptContext) -> str | None:
+    """The REAL tool roster, live from the registry.
+
+    This exists so the assistant stops 'forgetting' its own capabilities -
+    and, just as important, so it cannot claim ones it does not have: the
+    closing line makes the honesty rule concrete.
+    """
+    if not ctx.tools:
+        return (
+            "[WHAT YOU CAN ACTUALLY DO]\n"
+            "You currently have NO tools. You can converse, but you cannot act "
+            "on this machine. Say 'not built yet' to any request that needs a "
+            "tool - never pretend.\n"
+        )
+    lines = [f"- {spec.name}: {spec.description}" for spec in ctx.tools]
+    return (
+        "[WHAT YOU CAN ACTUALLY DO — your real tools, live from the registry]\n"
+        + "\n".join(lines)
+        + f"\nThese {len(ctx.tools)} tool(s) are ALL you have, and they WORK right "
+        "now - this list is live, generated this connect. When the user asks for "
+        "something one of them covers, CALL IT and report what it returns this "
+        "turn. Never refuse from memory of a past failure. Anything NOT on this "
+        "list is 'not built yet' - say so honestly instead of improvising.\n"
+    )
+
+
+def step_long_term_memory(ctx: PromptContext) -> str | None:
+    """Saved facts about the user, whole - small enough to never need search."""
+    return facts_store.prompt_digest(ctx.data_root)
+
+
+def step_dialect(ctx: PromptContext) -> str | None:
+    """The living Bahraini knowledge base, newest teachings first."""
+    return dialect_store.prompt_digest(ctx.data_root)
+
+
+def step_episodes(ctx: PromptContext) -> str | None:
+    """Distilled past sessions and their open loops - the follow-up engine."""
+    return episode_store.prompt_digest(ctx.data_root)
+
+
+def step_journal_tail(ctx: PromptContext) -> str | None:
+    """Recent conversation across restarts - THE continuity fix. Sessions are
+    stateless; this tail is what makes a restart continue, not begin."""
+    return journal_store.recent_context(root=ctx.data_root)
+
+
+def step_self_prompt_discipline(ctx: PromptContext) -> str:
+    """Carried from the old pipeline: how spoken orders become silent plans."""
+    return (
+        "[SELF-PROMPT DISCIPLINE — standing order, applies to SPOKEN orders]\n"
+        "1. Decide first whether the utterance is CONVERSATION or a TASK. "
+        "Small talk, greetings, opinions and plain questions are CONVERSATION "
+        "— answer them directly and briefly, do NOT plan and do NOT call tools.\n"
+        "2. Only for a TASK: before acting, silently write your own plan — the "
+        "real goal, the exact tools, the order, the failure case — then execute "
+        "it. Never read the plan aloud and never mention that you made one.\n"
+        "3. Never simulate or guess a tool result. If you cannot do it, say so.\n"
+        "الكلام العادي يُجاب مباشرة؛ الأوامر فقط تُخطَّط لها بصمت قبل التنفيذ، "
+        "ولا تقرأ الخطة بصوتك أبداً.\n"
+    )
+
+
+def step_base_personality(ctx: PromptContext) -> str:
+    """Always LAST, so dynamic context precedes persona."""
+    return ctx.base_personality
+
+
+#: The pipeline. Order is meaning: context first, personality last.
+STEPS: tuple[tuple[str, Callable[[PromptContext], str | None]], ...] = (
+    ("time", step_time),
+    ("identity", step_identity),
+    ("capability_manifest", step_capability_manifest),
+    ("long_term_memory", step_long_term_memory),
+    ("dialect", step_dialect),
+    ("episodes", step_episodes),
+    ("journal_tail", step_journal_tail),
+    ("self_prompt_discipline", step_self_prompt_discipline),
+    ("base_personality", step_base_personality),
+)
+
+
+def assemble(
+    ctx: PromptContext,
+    steps: Sequence[tuple[str, Callable[[PromptContext], str | None]]] = STEPS,
+) -> AssembledPrompt:
+    """Run every step, guarded, and return the prompt plus its audit trail.
+
+    A step that raises is skipped and recorded - one broken store must never
+    stop the assistant from connecting. A step that returns ``None`` or an
+    empty string simply has nothing to say today; that is not an error.
+    """
+    parts: list[str] = []
+    reports: list[StepReport] = []
+    for name, fn in steps:
+        try:
+            part = fn(ctx)
+        except Exception as exc:  # noqa: BLE001 - a broken step must not block connecting
+            _log.exception("prompt step %r failed; skipping it", name)
+            reports.append(StepReport(name=name, injected=False, error=str(exc)))
+            continue
+        if part:
+            parts.append(part)
+            reports.append(StepReport(name=name, injected=True, chars=len(part)))
+        else:
+            reports.append(StepReport(name=name, injected=False))
+    return AssembledPrompt(text="\n".join(parts), steps=tuple(reports))

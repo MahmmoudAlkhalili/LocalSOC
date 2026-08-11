@@ -1,0 +1,42 @@
+{
+  "_comment": [
+    "Copy this to data/config/settings.json and edit. Every key is optional;",
+    "anything absent uses the built-in default. Unknown keys are rejected at",
+    "startup rather than silently ignored.",
+    "The API key does NOT belong here - this file is meant to stay shareable.",
+    "Put it in the environment (GEMINI_API_KEY) or in data/config/secrets.json",
+    "as {\"api_key\": \"...\"}.",
+    "system_instruction: null (or absent) uses the built-in محرقي personality",
+    "from kernel/personality.py. A string replaces only the base personality -",
+    "the dynamic prompt steps (time, identity, capability manifest, discipline)",
+    "are still injected around it.",
+    "Delete this _comment key before use."
+  ],
+
+  "log_level": "INFO",
+
+  "realtime": {
+    "model": "models/gemini-2.5-flash-native-audio-preview-12-2025",
+    "voice": "Charon",
+    "system_instruction": null
+  },
+
+  "audio": {
+    "input_device": null,
+    "output_device": null,
+    "capture_block_frames": 1024,
+    "suppress_microphone_while_speaking": true
+  },
+
+  "proactive": {
+    "idle_minutes": 30.0
+  },
+
+  "reconnect": {
+    "initial_delay_seconds": 1.0,
+    "max_delay_seconds": 60.0,
+    "multiplier": 2.0,
+    "jitter_ratio": 0.2,
+    "healthy_session_seconds": 30.0
+  }
+}

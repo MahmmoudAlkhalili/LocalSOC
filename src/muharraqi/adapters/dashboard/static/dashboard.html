@@ -1,0 +1,2684 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>J.A.R.V.I.S. OBSIDIAN CORE — Mark XLIX v5</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;height:100%;overflow:hidden;background:#04060e;font-family:'Inter',sans-serif;color:#c8daf0;cursor:crosshair}
+canvas{display:block;position:fixed;top:0;left:0;z-index:1}
+
+/* ═══════════ TOP BAR ═══════════ */
+#topBar{position:fixed;top:0;left:0;right:0;z-index:20;height:48px;
+  display:flex;align-items:center;justify-content:space-between;
+  padding:0 24px;background:linear-gradient(180deg,rgba(4,6,14,0.95) 0%,rgba(4,6,14,0) 100%);
+  pointer-events:none;border-bottom:1px solid rgba(74,239,255,0.06)}
+.logo{display:flex;align-items:center;gap:10px}
+.logo-dot{width:8px;height:8px;border-radius:50%;transition:all 0.6s}
+.logo-dot.standby{background:#6a7fdb;box-shadow:0 0 12px #6a7fdb}
+.logo-dot.listening{background:#4aefff;box-shadow:0 0 16px #4aefff;animation:dotPulse 1.2s ease infinite}
+.logo-dot.processing{background:#ffb347;box-shadow:0 0 16px #ffb347;animation:dotPulse 0.5s ease infinite}
+.logo-dot.speaking{background:#50fa7b;box-shadow:0 0 16px #50fa7b;animation:dotPulse 0.8s ease infinite}
+.logo-dot.sleeping{background:#6c5ce7;box-shadow:0 0 8px #6c5ce7;animation:dotPulse 3s ease infinite}
+.logo-dot.introspect{background:#fd79a8;box-shadow:0 0 14px #fd79a8;animation:dotPulse 1.5s ease infinite}
+@keyframes dotPulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:0.4;transform:scale(0.8)}}
+.logo-name{font-family:'JetBrains Mono',monospace;font-size:13px;font-weight:500;letter-spacing:4px;color:rgba(200,218,240,0.7)}
+.logo-sub{font-size:9px;font-weight:300;letter-spacing:2px;color:rgba(74,239,255,0.35);margin-top:1px}
+.top-right{text-align:right;display:flex;align-items:center;gap:16px}
+.top-time{font-family:'JetBrains Mono',monospace;font-size:18px;font-weight:300;letter-spacing:3px;color:rgba(200,218,240,0.6)}
+.top-date{font-size:9px;font-weight:300;letter-spacing:1.5px;color:rgba(74,239,255,0.3);margin-top:1px}
+
+/* ═══════════ SETTINGS TOGGLE ═══════════ */
+#settingsToggle{position:fixed;top:12px;right:350px;z-index:30;
+  pointer-events:all;cursor:pointer;width:36px;height:36px;border-radius:6px;
+  background:rgba(4,6,14,0.6);border:1px solid rgba(74,239,255,0.12);
+  display:flex;align-items:center;justify-content:center;transition:all 0.3s;
+  backdrop-filter:blur(8px)}
+#settingsToggle:hover{border-color:rgba(74,239,255,0.35);background:rgba(74,239,255,0.06)}
+#settingsToggle.active{border-color:rgba(74,239,255,0.4);background:rgba(74,239,255,0.1);box-shadow:0 0 14px rgba(74,239,255,0.1)}
+#settingsToggle svg{width:16px;height:16px;fill:rgba(74,239,255,0.45);transition:all 0.4s}
+#settingsToggle.active svg{fill:#4aefff;transform:rotate(60deg)}
+
+/* ═══════════ SETTINGS PANEL ═══════════ */
+#settingsPanel{position:fixed;top:52px;right:16px;bottom:80px;width:360px;z-index:25;
+  display:flex;flex-direction:column;overflow-y:auto;overflow-x:hidden;
+  background:rgba(4,6,14,0.55);border:1px solid rgba(74,239,255,0.07);border-radius:8px;
+  backdrop-filter:blur(14px);padding:16px;
+  transform:translateX(calc(100% + 20px));opacity:0;pointer-events:none;
+  transition:transform 0.45s cubic-bezier(0.4,0,0.2,1),opacity 0.35s ease;
+  scrollbar-width:thin;scrollbar-color:rgba(74,239,255,0.1) transparent}
+#settingsPanel.open{transform:translateX(0);opacity:1;pointer-events:all}
+#settingsPanel::-webkit-scrollbar{width:3px}
+#settingsPanel::-webkit-scrollbar-thumb{background:rgba(74,239,255,0.15);border-radius:2px}
+
+.s-section{margin-bottom:18px}
+.s-title{font-family:'JetBrains Mono',monospace;font-size:12px;font-weight:600;letter-spacing:3px;
+  text-transform:uppercase;color:rgba(74,239,255,0.55);margin-bottom:12px;
+  padding-bottom:6px;border-bottom:1px solid rgba(74,239,255,0.1)}
+.s-desc{font-size:10.5px;line-height:1.5;color:rgba(200,218,240,0.42);margin:-4px 0 12px;
+  padding-right:2px;direction:rtl;text-align:right}
+.s-navgrid{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-bottom:6px}
+.s-nav{font-size:11px;color:rgba(200,218,240,0.7);background:rgba(74,239,255,0.05);
+  border:1px solid rgba(74,239,255,0.15);border-radius:6px;padding:8px 6px;cursor:pointer;text-align:center}
+.s-nav:hover{border-color:rgba(74,239,255,0.5);color:#4aefff;background:rgba(74,239,255,0.1)}
+.s-row{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;gap:10px}
+.s-label{font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:400;letter-spacing:1.5px;
+  text-transform:uppercase;color:rgba(200,218,240,0.5);min-width:75px;flex-shrink:0}
+.s-ctrl{flex:1;display:flex;align-items:center;gap:6px}
+.s-range{-webkit-appearance:none;appearance:none;width:100%;height:4px;
+  background:rgba(74,239,255,0.12);border-radius:2px;outline:none}
+.s-range::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;border-radius:50%;
+  background:#4aefff;cursor:pointer;border:none;box-shadow:0 0 8px rgba(74,239,255,0.4)}
+.s-range::-moz-range-thumb{width:14px;height:14px;border-radius:50%;background:#4aefff;cursor:pointer;border:none}
+.s-val{font-family:'JetBrains Mono',monospace;font-size:11px;color:rgba(200,218,240,0.55);min-width:35px;text-align:right}
+.s-select{background:rgba(4,6,14,0.8);border:1px solid rgba(74,239,255,0.12);color:rgba(200,218,240,0.6);
+  font-family:'JetBrains Mono',monospace;font-size:11px;padding:6px 10px;border-radius:4px;width:100%;outline:none}
+.s-select option{background:#0a0c18;color:#c8daf0}
+.s-color{width:24px;height:24px;border-radius:4px;border:1px solid rgba(74,239,255,0.15);cursor:pointer;
+  background:#000;-webkit-appearance:none;padding:0}
+.s-color::-webkit-color-swatch-wrapper{padding:0}
+.s-color::-webkit-color-swatch{border:none;border-radius:3px}
+.s-check{display:flex;align-items:center;gap:8px;cursor:pointer}
+.s-check input{width:16px;height:16px;accent-color:#4aefff;cursor:pointer}
+.s-btn{width:100%;padding:9px;border-radius:4px;border:1px solid rgba(74,239,255,0.15);
+  background:rgba(74,239,255,0.04);color:rgba(200,218,240,0.5);font-family:'JetBrains Mono',monospace;
+  font-size:11px;font-weight:400;letter-spacing:2px;text-transform:uppercase;cursor:pointer;transition:all 0.3s}
+.s-btn:hover{border-color:rgba(74,239,255,0.3);background:rgba(74,239,255,0.08);color:rgba(200,218,240,0.75)}
+.s-btn.active{border-color:#ff4444;background:rgba(255,68,68,0.1);color:#ff6666;animation:recPulse 1.5s infinite}
+@keyframes recPulse{0%,100%{box-shadow:none}50%{box-shadow:0 0 12px rgba(255,68,68,0.3)}}
+.s-file{width:100%;font-size:9px;color:rgba(200,218,240,0.4)}
+.s-file::-webkit-file-upload-button{background:rgba(74,239,255,0.06);border:1px solid rgba(74,239,255,0.12);
+  color:rgba(200,218,240,0.5);padding:4px 10px;border-radius:3px;cursor:pointer;font-size:9px;
+  font-family:'JetBrains Mono',monospace;margin-right:8px}
+
+/* Color scheme dots */
+.s-schemes{display:flex;gap:8px;flex-wrap:wrap}
+.s-scheme{width:28px;height:28px;border-radius:50%;border:2px solid rgba(74,239,255,0.12);cursor:pointer;
+  transition:all 0.25s;position:relative}
+.s-scheme:hover{transform:scale(1.12);border-color:rgba(74,239,255,0.4)}
+.s-scheme.active{border-color:#4aefff;box-shadow:0 0 12px rgba(74,239,255,0.35);transform:scale(1.15)}
+.s-scheme::after{content:attr(data-name);position:absolute;bottom:-14px;left:50%;transform:translateX(-50%);
+  font-family:'JetBrains Mono',monospace;font-size:6px;color:rgba(200,218,240,0.25);letter-spacing:1px;
+  text-transform:uppercase;white-space:nowrap}
+
+/* Shape buttons */
+.s-shapes{display:flex;flex-wrap:wrap;gap:6px}
+.s-shape{padding:5px 10px;border-radius:3px;border:1px solid rgba(74,239,255,0.1);
+  background:rgba(74,239,255,0.03);color:rgba(200,218,240,0.4);font-family:'JetBrains Mono',monospace;
+  font-size:8px;letter-spacing:1.5px;cursor:pointer;transition:all 0.25s;text-transform:uppercase}
+.s-shape:hover{border-color:rgba(74,239,255,0.25);color:rgba(200,218,240,0.65)}
+.s-shape.active{border-color:rgba(74,239,255,0.4);background:rgba(74,239,255,0.08);color:#4aefff;
+  box-shadow:0 0 10px rgba(74,239,255,0.08)}
+
+/* ═══════════ STATE INDICATOR (prominent bilingual pill) ═══════════ */
+#stateIndicator{position:fixed;top:58px;left:50%;transform:translateX(-50%);z-index:20;
+  display:flex;align-items:center;gap:14px;padding:8px 22px;
+  background:rgba(6,10,20,0.62);border:1px solid rgba(74,239,255,0.14);border-radius:22px;
+  box-shadow:0 4px 24px rgba(0,0,0,0.35),inset 0 0 0 1px rgba(74,239,255,0.03);
+  backdrop-filter:blur(16px);pointer-events:none}
+.state-dot{width:9px;height:9px;border-radius:50%;background:#4a90d9;box-shadow:0 0 12px #4a90d9;
+  flex-shrink:0;animation:pillDot 2.4s ease infinite;transition:background 0.6s,box-shadow 0.6s}
+@keyframes pillDot{0%,100%{opacity:1;transform:scale(1)}50%{opacity:0.55;transform:scale(0.82)}}
+.state-label{font-family:'JetBrains Mono',monospace;font-size:12px;font-weight:600;letter-spacing:3px;
+  text-transform:uppercase;transition:color 0.6s;white-space:nowrap}
+.state-divider{width:1px;height:15px;background:rgba(74,239,255,0.16)}
+.state-detail{font-size:12px;font-weight:400;letter-spacing:0.5px;color:rgba(200,218,240,0.55);
+  transition:color 0.6s;white-space:nowrap}
+.pill-eq{display:flex;align-items:flex-end;gap:2.5px;height:15px}
+.pill-eq span{width:3px;height:3px;border-radius:1.5px;background:currentColor;color:#4aefff;
+  transition:height 0.09s linear,opacity 0.3s;opacity:0.85}
+
+/* ═══════════ HUD PANELS ═══════════ */
+.hud-panel{position:fixed;z-index:20;pointer-events:none;padding:10px 14px;
+  background:rgba(4,6,14,0.45);border:1px solid rgba(74,239,255,0.07);backdrop-filter:blur(6px)}
+.hud-num{font-family:'JetBrains Mono',monospace;font-size:22px;font-weight:600;
+  color:rgba(74,239,255,0.18);letter-spacing:2px;margin-bottom:6px;line-height:1}
+.hud-title{font-family:'JetBrains Mono',monospace;font-size:8px;font-weight:500;letter-spacing:3px;
+  text-transform:uppercase;color:rgba(74,239,255,0.45);margin-bottom:8px}
+.hud-row{display:flex;align-items:center;gap:6px;margin-bottom:4px}
+.hud-lbl{font-family:'JetBrains Mono',monospace;font-size:8px;font-weight:400;letter-spacing:1px;
+  color:rgba(200,218,240,0.35);min-width:60px;text-transform:uppercase}
+.hud-val{font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:300;letter-spacing:0.5px;
+  color:rgba(200,218,240,0.65)}
+.hud-bar{height:3px;flex:1;min-width:50px;background:rgba(74,239,255,0.06);border-radius:1px;overflow:hidden}
+.hud-bar-fill{height:100%;border-radius:1px;transition:width 0.4s,background 0.6s}
+.hud-pct{font-family:'JetBrains Mono',monospace;font-size:9px;font-weight:400;
+  color:rgba(74,239,255,0.5);min-width:28px;text-align:right}
+.hud-param{font-family:'JetBrains Mono',monospace;font-size:8px;font-weight:300;
+  color:rgba(200,218,240,0.25);line-height:1.7;letter-spacing:0.3px}
+.hud-mini-bars{display:flex;gap:2px;align-items:flex-end;height:20px}
+.hud-mini-bar{width:4px;background:rgba(74,239,255,0.35);border-radius:1px 1px 0 0;transition:height 0.15s}
+.hud-sectors{display:flex;gap:10px;margin-top:6px}
+.hud-sector{text-align:center}
+.hud-sector-label{font-family:'JetBrains Mono',monospace;font-size:7px;font-weight:500;letter-spacing:2px;
+  color:rgba(74,239,255,0.3);margin-bottom:3px;text-transform:uppercase}
+.hud-sector-ring{width:28px;height:28px;border-radius:50%;border:2px solid rgba(74,239,255,0.12);
+  display:flex;align-items:center;justify-content:center;margin:0 auto 2px;position:relative}
+.hud-sector-ring svg{width:28px;height:28px;position:absolute;top:0;left:0;transform:rotate(-90deg)}
+.hud-sector-ring circle{fill:none;stroke-width:2;transition:stroke-dashoffset 0.6s}
+.hud-sector-pct{font-family:'JetBrains Mono',monospace;font-size:8px;font-weight:400;
+  color:rgba(200,218,240,0.5);position:relative;z-index:1}
+
+#hud01{top:92px;left:332px;width:200px}
+#hud02{top:240px;left:332px;width:200px}
+#hud03{top:388px;left:332px;width:200px}
+#hud04{top:530px;left:332px;width:200px}
+#hud05{top:92px;right:352px;width:175px}
+#hud06{top:232px;right:352px;width:175px}
+#hud07{bottom:150px;right:352px;width:175px}
+#hud08{bottom:80px;left:332px;width:340px}
+.hud-hidden .hud-panel,
+.hud-hidden #stateIndicator,
+.hud-hidden .zone-label,
+.hud-hidden #thinkPanel{opacity:0;pointer-events:none;transform:translateY(10px);transition:opacity 0.4s,transform 0.4s}
+body:not(.hud-hidden) .hud-panel,
+body:not(.hud-hidden) #stateIndicator,
+body:not(.hud-hidden) .zone-label{transition:opacity 0.4s,transform 0.4s}
+
+/* ═══════════ CHAT PANEL ═══════════ */
+#chatPanel{position:fixed;top:98px;right:16px;bottom:80px;width:326px;z-index:20;
+  display:flex;flex-direction:column;
+  background:rgba(6,10,20,0.5);border:1px solid rgba(74,239,255,0.11);border-radius:10px;
+  box-shadow:0 8px 32px rgba(0,0,0,0.35);
+  backdrop-filter:blur(12px);overflow:hidden;
+  transition:opacity 0.35s,transform 0.35s}
+#chatPanel.hidden-by-settings{opacity:0;pointer-events:none;transform:translateX(20px)}
+.chat-header{padding:12px 16px;border-bottom:1px solid rgba(74,239,255,0.08);
+  display:flex;align-items:center;justify-content:space-between;flex-shrink:0}
+.chat-title{font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:500;letter-spacing:3px;
+  text-transform:uppercase;color:rgba(74,239,255,0.5)}
+.chat-status{font-size:9px;font-weight:300;color:rgba(200,218,240,0.3);letter-spacing:1px}
+#chatMessages{flex:1;overflow-y:auto;padding:12px 16px;display:flex;flex-direction:column;gap:8px;
+  scrollbar-width:thin;scrollbar-color:rgba(74,239,255,0.1) transparent}
+#chatMessages::-webkit-scrollbar{width:3px}
+#chatMessages::-webkit-scrollbar-thumb{background:rgba(74,239,255,0.15);border-radius:2px}
+.msg{padding:9px 13px;border-radius:8px;font-size:12.5px;line-height:1.65;font-weight:400;
+  max-width:90%;animation:msgIn 0.3s ease}
+@keyframes msgIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+.msg.user{align-self:flex-end;background:rgba(74,239,255,0.10);border:1px solid rgba(74,239,255,0.16);color:rgba(214,232,250,0.92)}
+.msg.jarvis{align-self:flex-start;background:rgba(255,179,71,0.07);border:1px solid rgba(255,179,71,0.14);color:rgba(255,224,186,0.9)}
+.msg .sender{font-family:'JetBrains Mono',monospace;font-size:8px;font-weight:500;letter-spacing:2px;
+  text-transform:uppercase;margin-bottom:4px;opacity:0.5}
+.msg .timestamp{font-size:8px;opacity:0.3;margin-top:4px;text-align:right}
+.chat-input-area{padding:8px 12px;border-top:1px solid rgba(74,239,255,0.08);
+  display:flex;align-items:center;gap:8px;flex-shrink:0;pointer-events:all}
+#chatInput{flex:1;background:rgba(74,239,255,0.04);border:1px solid rgba(74,239,255,0.1);
+  border-radius:4px;padding:8px 12px;color:rgba(200,218,240,0.75);font-family:'Inter',sans-serif;
+  font-size:12px;font-weight:300;outline:none;transition:border-color 0.3s}
+#chatInput:focus{border-color:rgba(74,239,255,0.25)}
+#chatInput::placeholder{color:rgba(200,218,240,0.18)}
+#sendBtn{width:32px;height:32px;border-radius:4px;border:1px solid rgba(74,239,255,0.12);
+  background:rgba(74,239,255,0.05);cursor:pointer;display:flex;align-items:center;justify-content:center;
+  transition:all 0.3s;flex-shrink:0}
+#sendBtn:hover{border-color:rgba(74,239,255,0.3);background:rgba(74,239,255,0.1)}
+#sendBtn svg{width:14px;height:14px;fill:rgba(74,239,255,0.5)}
+
+/* ═══════════ THINKING PANEL ═══════════ */
+#thinkPanel{position:fixed;top:98px;left:16px;bottom:80px;width:304px;z-index:20;
+  display:flex;flex-direction:column;
+  background:rgba(6,10,20,0.45);border:1px solid rgba(255,179,71,0.12);border-radius:10px;
+  box-shadow:0 8px 32px rgba(0,0,0,0.3);
+  backdrop-filter:blur(12px);overflow:hidden;
+  transition:opacity 0.35s,transform 0.35s}
+#thinkPanel.hidden-panel{opacity:0;pointer-events:none;transform:translateX(-20px)}
+.think-header{padding:10px 14px;border-bottom:1px solid rgba(255,179,71,0.1);
+  display:flex;align-items:center;justify-content:space-between;flex-shrink:0}
+.think-title{font-family:'JetBrains Mono',monospace;font-size:9px;font-weight:500;letter-spacing:3px;
+  text-transform:uppercase;color:rgba(255,179,71,0.5)}
+.think-status{font-size:8px;font-weight:300;color:rgba(200,218,240,0.25);letter-spacing:1px}
+#thinkMessages{flex:1;overflow-y:auto;padding:10px 14px;display:flex;flex-direction:column;gap:6px;
+  scrollbar-width:thin;scrollbar-color:rgba(255,179,71,0.1) transparent}
+#thinkMessages::-webkit-scrollbar{width:3px}
+#thinkMessages::-webkit-scrollbar-thumb{background:rgba(255,179,71,0.15);border-radius:2px}
+.think-msg{padding:6px 10px;border-radius:5px;font-size:11px;line-height:1.5;font-weight:300;
+  background:rgba(255,179,71,0.04);border:1px solid rgba(255,179,71,0.06);
+  color:rgba(255,220,180,0.55);animation:msgIn 0.3s ease}
+.think-msg .think-tag{font-family:'JetBrains Mono',monospace;font-size:7px;font-weight:600;
+  letter-spacing:2px;text-transform:uppercase;margin-bottom:3px;color:rgba(255,179,71,0.4)}
+.think-msg.analysis{border-color:rgba(74,239,255,0.08);background:rgba(74,239,255,0.03)}
+.think-msg.analysis .think-tag{color:rgba(74,239,255,0.4)}
+.think-msg.decision{border-color:rgba(80,250,123,0.08);background:rgba(80,250,123,0.03)}
+.think-msg.decision .think-tag{color:rgba(80,250,123,0.4)}
+
+/* ═══════════ CENTER CHAT (below sphere) ═══════════ */
+#centerChat{position:fixed;bottom:72px;left:50%;transform:translateX(-50%);z-index:22;
+  width:480px;max-width:90vw;display:flex;align-items:center;gap:8px;
+  background:rgba(6,10,20,0.62);border:1px solid rgba(74,239,255,0.16);border-radius:24px;
+  box-shadow:0 6px 28px rgba(0,0,0,0.4),0 0 22px rgba(74,239,255,0.06);
+  backdrop-filter:blur(14px);padding:6px 8px 6px 18px;pointer-events:all;
+  transition:opacity 0.4s,transform 0.4s}
+#centerChat:focus-within{border-color:rgba(74,239,255,0.32);box-shadow:0 6px 28px rgba(0,0,0,0.4),0 0 28px rgba(74,239,255,0.14)}
+#centerChat.hidden-panel{opacity:0;pointer-events:none;transform:translateX(-50%) translateY(10px)}
+#centerChatInput{flex:1;background:transparent;border:none;color:rgba(200,218,240,0.8);
+  font-family:'Inter',sans-serif;font-size:13px;font-weight:300;outline:none}
+#centerChatInput::placeholder{color:rgba(200,218,240,0.2)}
+#centerSendBtn{width:34px;height:34px;border-radius:50%;border:1px solid rgba(74,239,255,0.15);
+  background:rgba(74,239,255,0.06);cursor:pointer;display:flex;align-items:center;justify-content:center;
+  transition:all 0.3s;flex-shrink:0}
+#centerSendBtn:hover{border-color:rgba(74,239,255,0.35);background:rgba(74,239,255,0.12)}
+#centerSendBtn svg{width:14px;height:14px;fill:rgba(74,239,255,0.5)}
+.hud-hidden #centerChat{opacity:0;pointer-events:none;transform:translateX(-50%) translateY(10px)}
+
+/* ═══════════ BOTTOM BAR ═══════════ */
+#bottomBar{position:fixed;bottom:0;left:0;right:0;z-index:20;height:64px;
+  display:flex;align-items:center;justify-content:center;gap:12px;
+  background:linear-gradient(0deg,rgba(4,6,14,0.92) 0%,transparent 100%);pointer-events:none}
+#voiceBtn{pointer-events:all;width:44px;height:44px;border-radius:50%;border:1.5px solid rgba(74,239,255,0.18);
+  background:rgba(4,6,14,0.7);cursor:pointer;display:flex;align-items:center;justify-content:center;
+  transition:all 0.4s;backdrop-filter:blur(8px)}
+#voiceBtn:hover{border-color:rgba(74,239,255,0.4);background:rgba(74,239,255,0.08)}
+#voiceBtn.active{border-color:#4aefff;box-shadow:0 0 24px rgba(74,239,255,0.25),inset 0 0 12px rgba(74,239,255,0.06);
+  animation:micPulse 2s ease infinite}
+#voiceBtn svg{width:18px;height:18px;fill:rgba(74,239,255,0.4);transition:fill 0.4s}
+#voiceBtn.active svg{fill:#4aefff}
+@keyframes micPulse{0%,100%{box-shadow:0 0 24px rgba(74,239,255,0.25)}50%{box-shadow:0 0 40px rgba(74,239,255,0.4)}}
+/* Recording is red, not cyan: the one state where the microphone is capturing
+   must not look like any of the page's ordinary idle states. */
+#voiceBtn.recording{border-color:#ff4444;background:rgba(255,68,68,0.10);
+  animation:micRec 1.1s ease infinite}
+#voiceBtn.recording svg{fill:#ff4444}
+@keyframes micRec{0%,100%{box-shadow:0 0 20px rgba(255,68,68,0.30)}50%{box-shadow:0 0 44px rgba(255,68,68,0.55)}}
+.state-btn{pointer-events:all;cursor:pointer;background:rgba(4,6,14,0.5);
+  border:1px solid rgba(74,239,255,0.08);border-radius:4px;
+  padding:8px 16px;font-family:'JetBrains Mono',monospace;font-size:9px;font-weight:400;
+  letter-spacing:2.5px;text-transform:uppercase;color:rgba(200,218,240,0.3);
+  transition:all 0.3s;backdrop-filter:blur(4px)}
+.state-btn:hover{border-color:rgba(74,239,255,0.2);color:rgba(200,218,240,0.55)}
+.state-btn.active{border-color:rgba(74,239,255,0.25);color:rgba(74,239,255,0.7);
+  background:rgba(74,239,255,0.05);box-shadow:0 0 14px rgba(74,239,255,0.06)}
+
+.zone-labels{position:fixed;bottom:68px;left:50%;transform:translateX(-50%);z-index:20;
+  display:flex;gap:24px;pointer-events:none}
+.zone-tag{font-family:'JetBrains Mono',monospace;font-size:8px;font-weight:400;letter-spacing:2px;
+  color:rgba(74,239,255,0.2);padding:3px 10px;border:1px solid rgba(74,239,255,0.06);
+  background:rgba(4,6,14,0.3)}
+
+/* ═══════════ MOUSE GLOW LAYER ═══════════ */
+#mouseGlow{position:fixed;top:0;left:0;width:100%;height:100%;z-index:2;pointer-events:none;
+  opacity:0.06;transition:opacity 0.3s;
+  background:radial-gradient(circle 300px at 50% 50%, rgba(74,239,255,0.5), transparent 70%)}
+
+/* ═══════════ OVERLAYS ═══════════ */
+.vignette{position:fixed;top:0;left:0;width:100%;height:100%;z-index:5;pointer-events:none;
+  background:radial-gradient(ellipse at center,transparent 25%,rgba(4,6,14,0.6) 100%)}
+.scanlines{position:fixed;top:0;left:0;width:100%;height:100%;z-index:6;pointer-events:none;opacity:0.25;
+  background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,0,0,0.015) 2px,rgba(0,0,0,0.015) 4px)}
+#fps{position:fixed;bottom:8px;left:16px;z-index:20;font-family:'JetBrains Mono',monospace;
+  font-size:8px;color:rgba(74,239,255,0.2);letter-spacing:1px;pointer-events:none}
+/* RTL Arabic support */
+html[dir="rtl"] .s-row{flex-direction:row-reverse}
+html[dir="rtl"] .s-val{text-align:left}
+html[dir="rtl"] .s-label{text-align:right}
+html[dir="rtl"] #settingsPanel{left:16px;right:auto;transform:translateX(calc(-100% - 20px))}
+html[dir="rtl"] #settingsPanel.open{transform:translateX(0)}
+html[dir="rtl"] #settingsToggle{left:350px;right:auto}
+html[dir="rtl"] #chatPanel{left:16px;right:auto}
+html[dir="rtl"] #thinkPanel{right:16px;left:auto}
+html[dir="rtl"] #thinkPanel.hidden-panel{transform:translateX(20px)}
+html[dir="rtl"] .s-check{flex-direction:row-reverse}
+</style>
+<script type="importmap">
+{"imports":{"three":"https://unpkg.com/three@0.165.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.165.0/examples/jsm/"}}
+</script>
+<script>/* JARVIS: disable the frontend BROWSER voice — JARVIS speaks with its REAL Gemini voice (Mac speaker). No double voice. But the stub still fires the utterance's onstart/onend callbacks (silently) so the page's speak() state machine completes instead of freezing in SPEAKING with no reply bubble. Only speechSynthesis is stubbed — HTMLMediaElement stays intact so the Audio-File visualizer keeps working. */
+try{
+  if(window.speechSynthesis){
+    window.speechSynthesis.cancel&&window.speechSynthesis.cancel();
+    window.speechSynthesis.speak=function(u){ try{
+      if(u&&typeof u.onstart==='function') setTimeout(function(){try{u.onstart({});}catch(e){}},0);
+      if(u&&typeof u.onend==='function') setTimeout(function(){try{u.onend({});}catch(e){}},60);
+    }catch(e){} };
+  }
+  var _OrigUtter=window.SpeechSynthesisUtterance;
+  window.SpeechSynthesisUtterance=function(t){ return {text:t,onstart:null,onend:null,onerror:null}; };
+}catch(e){}</script>
+</head>
+<body>
+
+<!-- ═══════════ MOUSE GLOW LAYER ═══════════ -->
+<div id="mouseGlow"></div>
+
+<!-- ═══════════ TOP BAR ═══════════ -->
+<div id="topBar">
+  <div class="logo">
+    <div class="logo-dot standby" id="logoDot"></div>
+    <div>
+      <div class="logo-name">J.A.R.V.I.S.</div>
+      <div class="logo-sub">Mark XLIX · Obsidian Core</div>
+    </div>
+  </div>
+  <div class="top-right">
+    <div>
+      <div class="top-time" id="timeDisplay">00:00:00</div>
+      <div class="top-date" id="dateDisplay"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════ SETTINGS TOGGLE ═══════════ -->
+<button id="settingsToggle" onclick="toggleSettings()">
+  <svg viewBox="0 0 24 24"><path d="M12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Zm7.43-2.53 1.28 1a.5.5 0 0 1 .1.64l-1.18 2.05a.5.5 0 0 1-.59.22l-1.55-.6a8.1 8.1 0 0 1-1.2.69l-.24 1.66a.5.5 0 0 1-.49.42h-2.36a.5.5 0 0 1-.49-.42l-.24-1.67a7.6 7.6 0 0 1-1.2-.69l-1.55.6a.5.5 0 0 1-.59-.22l-1.18-2.05a.5.5 0 0 1 .1-.64l1.28-1a8.1 8.1 0 0 1 0-1.39l-1.28-1a.5.5 0 0 1-.1-.64l1.18-2.05a.5.5 0 0 1 .59-.22l1.55.6a8.1 8.1 0 0 1 1.2-.69l.24-1.66a.5.5 0 0 1 .49-.42h2.36a.5.5 0 0 1 .49.42l.24 1.67c.43.18.83.4 1.2.69l1.55-.6a.5.5 0 0 1 .59.22l1.18 2.05a.5.5 0 0 1-.1.64l-1.28 1a8.1 8.1 0 0 1 0 1.39Z"/></svg>
+</button>
+
+<!-- ═══════════ SETTINGS PANEL ═══════════ -->
+<div id="settingsPanel">
+  <!-- JARVIS CONTROL (Arabic-first, real actions) -->
+  <div class="s-section">
+    <div class="s-title">🎛️ لوحة جارفيس / JARVIS</div>
+    <div class="s-desc">كل شاشات جارفيس بضغطة — تفتح داخل التطبيق أو المتصفح.</div>
+    <div class="s-navgrid">
+      <div class="s-nav" data-go="/hub">🎛️ المركز</div>
+      <div class="s-nav" data-go="/answer">📺 الجواب</div>
+      <div class="s-nav" data-go="/live">🧠 التفكير</div>
+      <div class="s-nav" data-go="/terminals">🖥️ الطرفيات</div>
+      <div class="s-nav" data-go="/radar">📡 الرادار</div>
+      <div class="s-nav" data-go="/vault">🗄️ الخزنة</div>
+      <div class="s-nav" data-go="/brain">🕸️ الدماغ</div>
+      <div class="s-nav" data-go="/share">🔗 المشاركة</div>
+    </div>
+    <button class="s-btn" id="sDiagnose">🔧 شخّص وأصلح بـ Claude</button>
+    <div class="s-desc">Claude يقرأ ملفاتك الحقيقية ويشخّص المشاكل (قراءة فقط، لا يعدّل). النتيجة تظهر على شاشة الجواب.</div>
+    <div class="s-row"><label class="s-check"><input type="checkbox" id="sRtl"><span class="s-label" style="min-width:auto">واجهة عربية RTL</span></label></div>
+    <div class="s-desc">يقلب الواجهة لليمين (عربي) أو اليسار (إنجليزي).</div>
+  </div>
+
+  <!-- SHAPE MORPH -->
+  <div class="s-section">
+    <div class="s-title">الشكل الأساسي / Core Shape</div>
+    <div class="s-desc">شكل كرة جارفيس المتوهّجة في الوسط.</div>
+    <div class="s-shapes" id="shapeButtons">
+      <div class="s-shape active" data-shape="sphere">Sphere</div>
+      <div class="s-shape" data-shape="cube">Cube</div>
+      <div class="s-shape" data-shape="torus">Torus</div>
+      <div class="s-shape" data-shape="galaxy">Galaxy</div>
+      <div class="s-shape" data-shape="wave">Wave</div>
+      <div class="s-shape" data-shape="pyramid">Pyramid</div>
+    </div>
+  </div>
+
+  <!-- COLOR SCHEME -->
+  <div class="s-section">
+    <div class="s-title">نظام الألوان / Color Scheme</div>
+    <div class="s-desc">لون توهّج جارفيس وخلفيته.</div>
+    <div class="s-schemes">
+      <div class="s-scheme active" data-scheme="jarvis" data-name="jarvis" style="background:linear-gradient(135deg,#6a7fdb,#4aefff)"></div>
+      <div class="s-scheme" data-scheme="fire" data-name="fire" style="background:linear-gradient(135deg,#ff4500,#ffcc00)"></div>
+      <div class="s-scheme" data-scheme="neon" data-name="neon" style="background:linear-gradient(135deg,#ff00ff,#00ffff)"></div>
+      <div class="s-scheme" data-scheme="nature" data-name="nature" style="background:linear-gradient(135deg,#00ff00,#66ffcc)"></div>
+      <div class="s-scheme" data-scheme="arctic" data-name="arctic" style="background:linear-gradient(135deg,#88ccff,#ffffff)"></div>
+    </div>
+  </div>
+
+  <!-- VISUAL -->
+  <div class="s-section">
+    <div class="s-title">التحكم البصري / Visual</div>
+    <div class="s-desc">التوهّج، التشويش، السرعة، السطوع، وتفاعل الماوس مع الكرة.</div>
+    <div class="s-row"><span class="s-label">Bloom</span><div class="s-ctrl"><input type="range" class="s-range" id="sBloom" min="0" max="500" value="0"><span class="s-val" id="sBloomVal">0.00</span></div></div>
+    <div class="s-row"><span class="s-label">Noise</span><div class="s-ctrl"><input type="range" class="s-range" id="sNoise" min="0" max="500" value="100"><span class="s-val" id="sNoiseVal">1.00</span></div></div>
+    <div class="s-row"><span class="s-label">Speed</span><div class="s-ctrl"><input type="range" class="s-range" id="sSpeed" min="0" max="500" value="100"><span class="s-val" id="sSpeedVal">2.0</span></div></div>
+    <div class="s-row"><span class="s-label">Exposure</span><div class="s-ctrl"><input type="range" class="s-range" id="sExposure" min="0" max="500" value="133"><span class="s-val" id="sExposureVal">1.33</span></div></div>
+    <div class="s-row"><span class="s-label">Mouse Glow</span><div class="s-ctrl"><input type="range" class="s-range" id="sMouseGlow" min="-500" max="500" value="100"><span class="s-val" id="sMouseGlowVal">100</span></div></div>
+    <div class="s-row"><span class="s-label">Mouse React</span><div class="s-ctrl"><input type="range" class="s-range" id="sMouseReact" min="0" max="500" value="300"><span class="s-val" id="sMouseReactVal">300%</span></div></div>
+  </div>
+
+  <!-- COLORS -->
+  <div class="s-section">
+    <div class="s-title">Custom Colors</div>
+    <div class="s-row"><span class="s-label">Core</span><div class="s-ctrl"><input type="color" class="s-color" id="sCoreColor" value="#6a7fdb"></div></div>
+    <div class="s-row"><span class="s-label">Accent</span><div class="s-ctrl"><input type="color" class="s-color" id="sAccentColor" value="#4aefff"></div></div>
+    <div class="s-row"><span class="s-label">BG Glow</span><div class="s-ctrl"><input type="color" class="s-color" id="sGlowColor" value="#4aefff"></div></div>
+  </div>
+
+  <!-- AUDIO -->
+  <div class="s-section">
+    <div class="s-title">الصوت والنطق / Audio & Voice</div>
+    <div class="s-desc">حساسية الميكروفون، فلتر الصوت البشري، وتسجيل صوت للاستنساخ.</div>
+    <div class="s-row"><span class="s-label">Sensitivity</span>
+      <div class="s-ctrl"><select class="s-select" id="sSensitivity"><option value="0.5">Low</option><option value="1.0" selected>Medium</option><option value="2.0">High</option><option value="3.0">Max</option></select></div>
+    </div>
+    <div class="s-row"><label class="s-check"><input type="checkbox" id="sHumanVoice"><span class="s-label" style="min-width:auto">Human voice filter</span></label></div>
+    <div class="s-row"><span class="s-label">Audio File</span><div class="s-ctrl"><input type="file" class="s-file" id="sAudioFile" accept="audio/*"></div></div>
+    <button class="s-btn" id="sRecordBtn" onclick="toggleRecording()">Record Audio</button>
+    <div id="sRecordStatus" style="display:none;margin-top:4px;font-family:'JetBrains Mono',monospace;font-size:8px;color:#ff4444;letter-spacing:1px">● RECORDING...</div>
+  </div>
+
+  <!-- DISPLAY -->
+  <div class="s-section">
+    <div class="s-title" data-i18n="display">العرض / Display</div>
+    <div class="s-desc">إظهار/إخفاء لوحات HUD، التفكير، الدردشة، ودردشة الوسط.</div>
+    <div class="s-row"><label class="s-check"><input type="checkbox" id="sShowHud"><span class="s-label" style="min-width:auto" data-i18n="showHud">Show HUD panels</span></label></div>
+    <div class="s-row"><label class="s-check"><input type="checkbox" id="sShowThink" checked><span class="s-label" style="min-width:auto" data-i18n="showThink">Show thinking panel</span></label></div>
+    <div class="s-row"><label class="s-check"><input type="checkbox" id="sShowChat" checked><span class="s-label" style="min-width:auto" data-i18n="showChat">Show chat panel</span></label></div>
+    <div class="s-row"><label class="s-check"><input type="checkbox" id="sShowCenterChat" checked><span class="s-label" style="min-width:auto" data-i18n="showCenterChat">Show center chat</span></label></div>
+  </div>
+
+  <!-- ANIMATION -->
+  <div class="s-section">
+    <div class="s-title" data-i18n="animation">الحركة والنطق / Animation</div>
+    <div class="s-desc">حجم النقاط، سرعة النطق، طبقة الصوت، وكثافة الخلفية.</div>
+    <div class="s-row"><span class="s-label" data-i18n="dotCount">Dot Size</span><div class="s-ctrl"><input type="range" class="s-range" id="sDotSize" min="0" max="500" step="1" value="100"><span class="s-val" id="sDotSizeVal">1.0</span></div></div>
+    <div class="s-row"><span class="s-label" data-i18n="voiceRate">Voice Rate</span><div class="s-ctrl"><input type="range" class="s-range" id="sVoiceRate" min="0" max="500" value="110"><span class="s-val" id="sVoiceRateVal">1.10</span></div></div>
+    <div class="s-row"><span class="s-label" data-i18n="voicePitch">Voice Pitch</span><div class="s-ctrl"><input type="range" class="s-range" id="sVoicePitch" min="0" max="500" value="150"><span class="s-val" id="sVoicePitchVal">1.50</span></div></div>
+    <div class="s-row"><span class="s-label" data-i18n="bgIntensity">BG Intensity</span><div class="s-ctrl"><input type="range" class="s-range" id="sBgIntensity" min="0" max="500" value="4"><span class="s-val" id="sBgIntensityVal">4%</span></div></div>
+  </div>
+
+  <!-- LANGUAGE -->
+  <div class="s-section">
+    <div class="s-title" data-i18n="language">اللغة / Language</div>
+    <div class="s-desc">لغة الواجهة — العربية تقلبها لليمين تلقائياً.</div>
+    <div class="s-row"><span class="s-label" data-i18n="uiLang">UI Language</span>
+      <div class="s-ctrl"><select class="s-select" id="sLang"><option value="en" selected>English</option><option value="ar">العربية</option></select></div>
+    </div>
+  </div>
+
+  <!-- RESET -->
+  <div class="s-section">
+    <button class="s-btn" onclick="resetSettings()" data-i18n="resetDefaults">Reset Defaults</button>
+  </div>
+</div>
+
+<!-- ═══════════ STATE INDICATOR ═══════════ -->
+<div id="stateIndicator">
+  <span class="state-dot" id="statePillDot"></span>
+  <div class="state-label" id="stateLabel" style="color:#4a90d9">STANDBY</div>
+  <div class="state-divider"></div>
+  <div class="state-detail" id="stateDetail" style="color:#4a90d9">استعداد</div>
+  <div class="state-divider"></div>
+  <div class="pill-eq" id="pillEq" title="JARVIS voice level · مستوى صوت جارفس">
+    <span></span><span></span><span></span><span></span><span></span>
+  </div>
+</div>
+
+<!-- ═══════════ HUD PANELS 01-08 ═══════════ -->
+<div class="hud-panel" id="hud01">
+  <div class="hud-num">01</div><div class="hud-title">Core Parameters</div>
+  <div class="hud-row"><span class="hud-lbl">Speed</span><div class="hud-bar"><div class="hud-bar-fill" id="bar01a" style="width:20%;background:rgba(74,239,255,0.4)"></div></div><span class="hud-pct" id="pct01a">20%</span></div>
+  <div class="hud-row"><span class="hud-lbl">Noise</span><div class="hud-bar"><div class="hud-bar-fill" id="bar01b" style="width:6%;background:rgba(74,239,255,0.4)"></div></div><span class="hud-pct" id="pct01b">6%</span></div>
+  <div class="hud-row"><span class="hud-lbl">Bloom</span><div class="hud-bar"><div class="hud-bar-fill" id="bar01c" style="width:40%;background:rgba(74,239,255,0.4)"></div></div><span class="hud-pct" id="pct01c">40%</span></div>
+  <div class="hud-row"><span class="hud-lbl">Audio</span><div class="hud-bar"><div class="hud-bar-fill" id="bar01d" style="width:0%;background:rgba(74,239,255,0.5)"></div></div><span class="hud-pct" id="pct01d">0%</span></div>
+</div>
+<div class="hud-panel" id="hud02">
+  <div class="hud-num">02</div><div class="hud-title">Audio Analysis</div>
+  <div class="hud-row"><span class="hud-lbl">Level</span><span class="hud-val" id="audioDisplay">— dB</span></div>
+  <div class="hud-row"><span class="hud-lbl">Freq</span><span class="hud-val" id="freqDisplay">0.00 Hz</span></div>
+  <div style="margin-top:6px"><div class="hud-mini-bars" id="freqBars"></div></div>
+</div>
+<div class="hud-panel" id="hud03">
+  <div class="hud-num">03</div><div class="hud-title">Neural Load</div>
+  <div class="hud-row"><span class="hud-lbl">Load</span><span class="hud-val" id="loadDisplay">12%</span></div>
+  <div class="hud-row"><div class="hud-bar" style="flex:1"><div class="hud-bar-fill" id="loadBar" style="width:12%;background:rgba(106,127,219,0.6)"></div></div></div>
+  <div class="hud-param" id="neuralParams">m_fNeuralDepth(0);<br>m_uThreadCount(4);<br>m_fInferenceLatency(0);</div>
+</div>
+<div class="hud-panel" id="hud04">
+  <div class="hud-num">04</div><div class="hud-title">Voice Link</div>
+  <div class="hud-row"><span class="hud-lbl">Status</span><span class="hud-val" id="voiceLinkDisplay">Offline</span></div>
+  <div class="hud-row"><span class="hud-lbl">Buffer</span><span class="hud-val" id="voiceBuffer">0 ms</span></div>
+  <div class="hud-param">m_fSampleRate(48000);<br>m_uFFTSize(256);<br>m_bContinuous(true);</div>
+</div>
+<div class="hud-panel" id="hud05">
+  <div class="hud-num">05</div><div class="hud-title">Render Stats</div>
+  <div class="hud-row"><span class="hud-lbl">FPS</span><span class="hud-val" id="fpsVal">60</span></div>
+  <div class="hud-row"><span class="hud-lbl">Dots</span><span class="hud-val">4,000</span></div>
+  <div class="hud-row"><span class="hud-lbl">Orbit</span><span class="hud-val">10,000</span></div>
+  <div class="hud-row"><span class="hud-lbl">Shape</span><span class="hud-val" id="shapeDisplay">Sphere</span></div>
+</div>
+<div class="hud-panel" id="hud06">
+  <div class="hud-num">06</div><div class="hud-title">Exposure</div>
+  <div class="hud-row"><span class="hud-lbl">TME</span><span class="hud-val">ACES</span></div>
+  <div class="hud-row"><span class="hud-lbl">Exp</span><span class="hud-val" id="expVal">0.95</span></div>
+  <div class="hud-param" id="expParams">m_fFogDensity(0.018);<br>m_uRings(6);<br>m_fContours(5);</div>
+</div>
+<div class="hud-panel" id="hud07">
+  <div class="hud-num">07</div><div class="hud-title">Particles</div>
+  <div class="hud-row"><span class="hud-lbl">Count</span><span class="hud-val" id="particleCount">11,600</span></div>
+  <div class="hud-param">m_fOrbitalSpeed(0.08);<br>m_uShells(6);<br>m_fRadiusBase(2.2);</div>
+</div>
+<div class="hud-panel" id="hud08">
+  <div class="hud-num">08</div><div class="hud-title">System Health</div>
+  <div class="hud-sectors">
+    <div class="hud-sector"><div class="hud-sector-label">Core</div><div class="hud-sector-ring"><svg viewBox="0 0 28 28"><circle cx="14" cy="14" r="12" stroke="rgba(74,239,255,0.08)"/><circle id="sec01" cx="14" cy="14" r="12" stroke="rgba(74,239,255,0.5)" stroke-dasharray="75.4" stroke-dashoffset="7.5"/></svg><span class="hud-sector-pct" id="secPct01">90%</span></div></div>
+    <div class="hud-sector"><div class="hud-sector-label">Voice</div><div class="hud-sector-ring"><svg viewBox="0 0 28 28"><circle cx="14" cy="14" r="12" stroke="rgba(74,239,255,0.08)"/><circle id="sec02" cx="14" cy="14" r="12" stroke="rgba(74,239,255,0.5)" stroke-dasharray="75.4" stroke-dashoffset="37.7"/></svg><span class="hud-sector-pct" id="secPct02">50%</span></div></div>
+    <div class="hud-sector"><div class="hud-sector-label">Render</div><div class="hud-sector-ring"><svg viewBox="0 0 28 28"><circle cx="14" cy="14" r="12" stroke="rgba(74,239,255,0.08)"/><circle id="sec03" cx="14" cy="14" r="12" stroke="rgba(74,239,255,0.5)" stroke-dasharray="75.4" stroke-dashoffset="18.85"/></svg><span class="hud-sector-pct" id="secPct03">75%</span></div></div>
+    <div class="hud-sector"><div class="hud-sector-label">Neural</div><div class="hud-sector-ring"><svg viewBox="0 0 28 28"><circle cx="14" cy="14" r="12" stroke="rgba(74,239,255,0.08)"/><circle id="sec04" cx="14" cy="14" r="12" stroke="rgba(74,239,255,0.5)" stroke-dasharray="75.4" stroke-dashoffset="15.08"/></svg><span class="hud-sector-pct" id="secPct04">80%</span></div></div>
+  </div>
+</div>
+
+<!-- ═══════════ CHAT PANEL ═══════════ -->
+<div id="chatPanel">
+  <div class="chat-header"><div class="chat-title">Dialogue</div><div class="chat-status" id="chatStatus">Awaiting Input</div></div>
+  <div id="chatMessages">
+    <div class="msg jarvis"><div class="sender">JARVIS</div>Good evening, sir. All systems operational. Obsidian Core online.<div class="timestamp" id="initTime"></div></div>
+  </div>
+  <div class="chat-input-area">
+    <input type="text" id="chatInput" placeholder="Type a command..." autocomplete="off">
+    <button id="sendBtn" onclick="sendTextCommand()"><svg viewBox="0 0 24 24"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg></button>
+  </div>
+</div>
+
+<!-- ═══════════ THINKING PANEL ═══════════ -->
+<div id="thinkPanel">
+  <div class="think-header"><div class="think-title">System Reasoning</div><div class="think-status" id="thinkStatus">Idle</div></div>
+  <div id="thinkMessages">
+    <div class="think-msg"><div class="think-tag">INIT</div>Neural pathways initialized. Reasoning engine on standby.</div>
+  </div>
+</div>
+
+<!-- ═══════════ ZONE LABELS ═══════════ -->
+<div class="zone-labels">
+  <div class="zone-tag">BLOCK 1 [49]</div><div class="zone-tag">Zone_01</div><div class="zone-tag">Zone_02</div><div class="zone-tag">BLOCK 2 [XLIX]</div>
+</div>
+
+<!-- ═══════════ CENTER CHAT ═══════════ -->
+<div id="centerChat">
+  <input type="text" id="centerChatInput" placeholder="Type a command..." autocomplete="off">
+  <button id="centerSendBtn">
+    <svg viewBox="0 0 24 24"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>
+  </button>
+</div>
+
+<!-- ═══════════ BOTTOM BAR ═══════════ -->
+<div id="bottomBar">
+  <button class="state-btn active" onclick="setManualState('standby')">Standby</button>
+  <button class="state-btn" onclick="setManualState('listening')">Listen</button>
+  <button id="voiceBtn" onclick="toggleVoice()">
+    <svg viewBox="0 0 24 24"><path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm-1-9c0-.55.45-1 1-1s1 .45 1 1v6c0 .55-.45 1-1 1s-1-.45-1-1V5zm6 6c0 2.76-2.24 5-5 5s-5-2.24-5-5H5c0 3.53 2.61 6.43 6 6.92V21h2v-3.08c3.39-.49 6-3.39 6-6.92h-2z"/></svg>
+  </button>
+  <button class="state-btn" onclick="setManualState('processing')">Process</button>
+  <button class="state-btn" onclick="setManualState('speaking')">Speak</button>
+  <button class="state-btn" onclick="setManualState('sleeping')">Sleep</button>
+  <button class="state-btn" onclick="setManualState('introspect')">Self</button>
+</div>
+
+<div class="vignette"></div>
+<div class="scanlines"></div>
+<div id="fps">— FPS</div>
+
+<!-- ═══════════ THREE.JS MODULE ═══════════ -->
+<script type="module">
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { GammaCorrectionShader } from 'three/addons/shaders/GammaCorrectionShader.js';
+
+// ════════════════════════════════════════════════════════
+//  GLOBALS
+// ════════════════════════════════════════════════════════
+let currentState='standby';
+let audioContext,analyser,micStream,dataArray,voiceFilter;
+let recognition,isVoiceActive=false;
+let voiceLevel=0,smoothLevel=0;
+let frameCount=0,lastFPSTime=0,currentFPS=0;
+const mouse={x:0,y:0,tx:0,ty:0,rawX:0.5,rawY:0.5};
+let isRecording=false,mediaRecorder,audioChunks=[];
+let audioFileEl=new Audio();
+let usingFileAudio=false;
+let currentFileSource=null;
+let settingsOpen=false;
+let isMorphing=false;
+let currentShapeIdx=0;
+
+// User-configurable overrides
+const userCfg={
+  bloomOverride:0.0, noiseOverride:1.0, speedOverride:2.0,
+  exposure:1.33, fog:0.018, mouseGlow:1.0, mouseReact:3.0,
+  sensitivity:1.0, humanVoice:false,
+  coreColorOverride:null, accentColorOverride:null, glowColor:'#4aefff'
+};
+
+// State palette — cyan-forward, premium & calm. Every backend state
+// (STANDBY / IDLE / AWAITING_INPUT / LISTENING / THINKING / SPEAKING /
+// SLEEPING) has a distinct colour + behaviour so the orb always reads true.
+const STATES = {
+  standby:    {core:[0.29,0.56,0.85],accent:[0.29,0.75,1.0],ring:[0.29,0.60,0.90],speed:0.20,noise:0.05,bloom:0.05,label:'STANDBY',detail:'Neural Core Online',hex:'#4a90d9'},
+  idle:       {core:[0.24,0.44,0.66],accent:[0.28,0.58,0.80],ring:[0.24,0.46,0.70],speed:0.12,noise:0.03,bloom:0.03,label:'IDLE',detail:'Core At Rest',hex:'#3f7bb8'},
+  awaiting:   {core:[0.24,0.80,0.94],accent:[0.14,0.90,1.0],ring:[0.20,0.78,0.95],speed:0.35,noise:0.08,bloom:0.06,label:'AWAITING INPUT',detail:'Ready For Your Command',hex:'#28e0ff'},
+  listening:  {core:[0.30,0.92,1.0],accent:[0.0,0.95,1.0],ring:[0.20,0.84,0.98],speed:0.55,noise:0.16,bloom:0.09,label:'LISTENING',detail:'Audio Stream Active',hex:'#4aefff'},
+  thinking:   {core:[1.0,0.72,0.30],accent:[1.0,0.55,0.12],ring:[0.98,0.62,0.18],speed:1.7,noise:0.45,bloom:0.10,label:'THINKING',detail:'Reasoning In Progress',hex:'#ffb454'},
+  processing: {core:[1.0,0.72,0.30],accent:[1.0,0.55,0.12],ring:[0.98,0.62,0.18],speed:1.7,noise:0.45,bloom:0.10,label:'PROCESSING',detail:'Neural Processing',hex:'#ffb454'},
+  speaking:   {core:[0.30,0.94,1.0],accent:[0.20,0.86,1.0],ring:[0.24,0.90,1.0],speed:1.4,noise:0.50,bloom:0.07,label:'SPEAKING',detail:'Voice Synthesis Active',hex:'#3fe6ff'},
+  sleeping:   {core:[0.40,0.35,0.72],accent:[0.32,0.27,0.62],ring:[0.30,0.24,0.58],speed:0.06,noise:0.02,bloom:0.02,label:'SLEEPING',detail:'Low-Power Standby',hex:'#7a6cd8'},
+  introspect: {core:[0.99,0.47,0.66],accent:[0.85,0.30,0.55],ring:[0.90,0.40,0.60],speed:1.0,noise:0.35,bloom:0.07,label:'SELF-THINK',detail:'Internal Reasoning Active',hex:'#fd79a8'}
+};
+
+// Bilingual pill names — always shown as "AR · EN", independent of UI language.
+const STATE_I18N = {
+  standby:    {ar:'استعداد',      en:'Standby'},
+  idle:       {ar:'خامل',         en:'Idle'},
+  awaiting:   {ar:'في الانتظار',   en:'Awaiting input'},
+  listening:  {ar:'يستمع',        en:'Listening'},
+  thinking:   {ar:'يفكّر',         en:'Thinking'},
+  processing: {ar:'يعالج',        en:'Processing'},
+  speaking:   {ar:'يتحدّث',        en:'Speaking'},
+  sleeping:   {ar:'نائم',         en:'Sleeping'},
+  introspect: {ar:'تفكير ذاتي',    en:'Self-thinking'}
+};
+// Map any new state → nearest legacy CSS class (logo dot / button styles).
+const STATE_CSS = {standby:'standby',idle:'sleeping',awaiting:'listening',listening:'listening',
+  thinking:'processing',processing:'processing',speaking:'speaking',sleeping:'sleeping',introspect:'introspect'};
+
+// Color scheme presets
+const COLOR_SCHEMES={
+  jarvis: {core:[0.42,0.50,0.86],accent:[0.29,0.62,1.0]},
+  fire:   {core:[1.0,0.27,0.0],accent:[1.0,0.8,0.0]},
+  neon:   {core:[1.0,0.0,1.0],accent:[0.0,1.0,1.0]},
+  nature: {core:[0.0,1.0,0.0],accent:[0.4,1.0,0.8]},
+  arctic: {core:[0.53,0.8,1.0],accent:[0.9,0.95,1.0]}
+};
+let activeScheme='jarvis';
+
+let cp={core:[0.42,0.50,0.86],accent:[0.29,0.62,1.0],ring:[0.42,0.50,0.86],speed:0.2,noise:0.06,bloom:0.6};
+let tp={...cp};
+
+// ════════════════════════════════════════════════════════
+//  SIMPLEX 3D NOISE (GLSL)
+// ════════════════════════════════════════════════════════
+const NOISE_GLSL=`
+vec3 mod289(vec3 x){return x-floor(x*(1.0/289.0))*289.0;}
+vec4 mod289(vec4 x){return x-floor(x*(1.0/289.0))*289.0;}
+vec4 permute(vec4 x){return mod289(((x*34.0)+1.0)*x);}
+vec4 taylorInvSqrt(vec4 r){return 1.79284291400159-0.85373472095314*r;}
+float snoise(vec3 v){
+  const vec2 C=vec2(1.0/6.0,1.0/3.0);const vec4 D=vec4(0.0,0.5,1.0,2.0);
+  vec3 i=floor(v+dot(v,C.yyy));vec3 x0=v-i+dot(i,C.xxx);
+  vec3 g=step(x0.yzx,x0.xyz);vec3 l=1.0-g;
+  vec3 i1=min(g.xyz,l.zxy);vec3 i2=max(g.xyz,l.zxy);
+  vec3 x1=x0-i1+C.xxx;vec3 x2=x0-i2+C.yyy;vec3 x3=x0-D.yyy;
+  i=mod289(i);
+  vec4 p=permute(permute(permute(i.z+vec4(0.0,i1.z,i2.z,1.0))+i.y+vec4(0.0,i1.y,i2.y,1.0))+i.x+vec4(0.0,i1.x,i2.x,1.0));
+  float n_=0.142857142857;vec3 ns=n_*D.wyz-D.xzx;
+  vec4 j=p-49.0*floor(p*ns.z*ns.z);
+  vec4 x_=floor(j*ns.z);vec4 y_=floor(j-7.0*x_);
+  vec4 x=x_*ns.x+ns.yyyy;vec4 y=y_*ns.x+ns.yyyy;
+  vec4 h=1.0-abs(x)-abs(y);
+  vec4 b0=vec4(x.xy,y.xy);vec4 b1=vec4(x.zw,y.zw);
+  vec4 s0=floor(b0)*2.0+1.0;vec4 s1=floor(b1)*2.0+1.0;
+  vec4 sh=-step(h,vec4(0.0));
+  vec4 a0=b0.xzyw+s0.xzyw*sh.xxyy;vec4 a1=b1.xzyw+s1.xzyw*sh.zzww;
+  vec3 p0=vec3(a0.xy,h.x);vec3 p1=vec3(a0.zw,h.y);vec3 p2=vec3(a1.xy,h.z);vec3 p3=vec3(a1.zw,h.w);
+  vec4 norm=taylorInvSqrt(vec4(dot(p0,p0),dot(p1,p1),dot(p2,p2),dot(p3,p3)));
+  p0*=norm.x;p1*=norm.y;p2*=norm.z;p3*=norm.w;
+  vec4 m=max(0.6-vec4(dot(x0,x0),dot(x1,x1),dot(x2,x2),dot(x3,x3)),0.0);m=m*m;
+  return 42.0*dot(m*m,vec4(dot(p0,x0),dot(p1,x1),dot(p2,x2),dot(p3,x3)));
+}`;
+
+// 2D simplex noise for background shader
+const NOISE_2D_GLSL=`
+vec3 mod289_2(vec3 x){return x-floor(x*(1.0/289.0))*289.0;}
+vec2 mod289_2(vec2 x){return x-floor(x*(1.0/289.0))*289.0;}
+vec3 permute_2(vec3 x){return mod289_2(((x*34.0)+1.0)*x);}
+float snoise2(vec2 v){
+  const vec4 C=vec4(0.211324865405187,0.366025403784439,-0.577350269189626,0.024390243902439);
+  vec2 i=floor(v+dot(v,C.yy));vec2 x0=v-i+dot(i,C.xx);
+  vec2 i1;i1=(x0.x>x0.y)?vec2(1.0,0.0):vec2(0.0,1.0);
+  vec4 x12=x0.xyxy+C.xxzz;x12.xy-=i1;
+  i=mod289_2(i);
+  vec3 p=permute_2(permute_2(i.y+vec3(0.0,i1.y,1.0))+i.x+vec3(0.0,i1.x,1.0));
+  vec3 m=max(0.5-vec3(dot(x0,x0),dot(x12.xy,x12.xy),dot(x12.zw,x12.zw)),0.0);
+  m=m*m;m=m*m;
+  vec3 x=2.0*fract(p*C.www)-1.0;vec3 h=abs(x)-0.5;
+  vec3 ox=floor(x+0.5);vec3 a0=x-ox;
+  m*=1.79284291400159-0.85373472095314*(a0*a0+h*h);
+  vec3 g;g.x=a0.x*x0.x+h.x*x0.y;g.yz=a0.yz*x12.xz+h.yz*x12.yw;
+  return 130.0*dot(m,g);
+}`;
+
+// ════════════════════════════════════════════════════════
+//  SHAPE GENERATORS (dot cloud)
+// ════════════════════════════════════════════════════════
+const DOT_COUNT=4000;
+const SPHERE_R=1.8;
+const PHI=(1+Math.sqrt(5))/2;
+
+function genSphere(count,R){
+  const p=new Float32Array(count*3);
+  for(let i=0;i<count;i++){
+    const theta=2*Math.PI*i/PHI;
+    const phi=Math.acos(1-2*(i+0.5)/count);
+    p[i*3]=R*Math.sin(phi)*Math.cos(theta);
+    p[i*3+1]=R*Math.sin(phi)*Math.sin(theta);
+    p[i*3+2]=R*Math.cos(phi);
+  }
+  return p;
+}
+function genCube(count,R){
+  const p=new Float32Array(count*3),h=R;
+  for(let i=0;i<count;i++){
+    const face=Math.floor(Math.random()*6),u=Math.random()*2*h-h,v=Math.random()*2*h-h;
+    switch(face){case 0:p.set([h,u,v],i*3);break;case 1:p.set([-h,u,v],i*3);break;
+    case 2:p.set([u,h,v],i*3);break;case 3:p.set([u,-h,v],i*3);break;
+    case 4:p.set([u,v,h],i*3);break;case 5:p.set([u,v,-h],i*3);break;}
+  }
+  return p;
+}
+function genTorus(count,R){
+  const p=new Float32Array(count*3),Rmaj=R*0.7,Rmin=R*0.35;
+  for(let i=0;i<count;i++){
+    const th=Math.random()*Math.PI*2,ph=Math.random()*Math.PI*2;
+    p[i*3]=(Rmaj+Rmin*Math.cos(ph))*Math.cos(th);
+    p[i*3+1]=Rmin*Math.sin(ph);
+    p[i*3+2]=(Rmaj+Rmin*Math.cos(ph))*Math.sin(th);
+  }
+  return p;
+}
+function genGalaxy(count,R){
+  const p=new Float32Array(count*3),arms=4;
+  for(let i=0;i<count;i++){
+    const t=Math.pow(Math.random(),1.5),r=t*R;
+    const arm=Math.floor(Math.random()*arms),off=(arm/arms)*Math.PI*2;
+    const rot=r/R*6,spread=(Math.random()-0.5)*0.6*(1-r/R);
+    const angle=off+rot+spread;
+    p[i*3]=r*Math.cos(angle);
+    p[i*3+1]=(Math.random()-0.5)*R*0.08*(1-r/R);
+    p[i*3+2]=r*Math.sin(angle);
+  }
+  return p;
+}
+function genWave(count,R){
+  const p=new Float32Array(count*3);
+  for(let i=0;i<count;i++){
+    const u=Math.random()*2-1,v=Math.random()*2-1;
+    const x=u*R,z=v*R;
+    const dist=Math.sqrt(u*u+v*v),angle=Math.atan2(v,u);
+    const y=Math.sin(dist*Math.PI*3)*Math.cos(angle*2)*R*0.35*(1-dist);
+    p[i*3]=x;p[i*3+1]=y;p[i*3+2]=z;
+  }
+  return p;
+}
+function genPyramid(count,R){
+  const p=new Float32Array(count*3),h=R*1.2,hh=R*0.5;
+  for(let i=0;i<count;i++){
+    const r=Math.random();
+    if(r<0.25){// base
+      p[i*3]=(Math.random()*2-1)*hh;p[i*3+1]=-h/2;p[i*3+2]=(Math.random()*2-1)*hh;
+    }else{
+      const face=Math.floor(Math.random()*4),u=Math.random(),v=Math.random()*(1-u);
+      const apex=[0,h/2,0];
+      const bases=[[hh,-h/2,-hh],[hh,-h/2,hh],[-hh,-h/2,hh],[-hh,-h/2,-hh]];
+      const b1=bases[face],b2=bases[(face+1)%4];
+      p[i*3]=apex[0]*v+b1[0]*u+b2[0]*(1-u-v);
+      p[i*3+1]=apex[1]*v+b1[1]*u+b2[1]*(1-u-v);
+      p[i*3+2]=apex[2]*v+b1[2]*u+b2[2]*(1-u-v);
+    }
+  }
+  return p;
+}
+
+const SHAPES=[
+  {name:'Sphere',gen:genSphere},{name:'Cube',gen:genCube},{name:'Torus',gen:genTorus},
+  {name:'Galaxy',gen:genGalaxy},{name:'Wave',gen:genWave},{name:'Pyramid',gen:genPyramid}
+];
+const shapeTargets=SHAPES.map(s=>s.gen(DOT_COUNT,SPHERE_R));
+
+// ════════════════════════════════════════════════════════
+//  SCENE SETUP
+// ════════════════════════════════════════════════════════
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth,innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.toneMapping=THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure=1.33;
+document.body.prepend(renderer.domElement);
+
+const scene=new THREE.Scene();
+
+const camera=new THREE.PerspectiveCamera(50,innerWidth/innerHeight,0.1,200);
+camera.position.set(0,0,14);
+
+const clock=new THREE.Clock();
+
+scene.add(new THREE.AmbientLight(0x0a1528,0.4));
+const coreLight=new THREE.PointLight(0x6a7fdb,2,25);
+scene.add(coreLight);
+
+const composer=new EffectComposer(renderer);
+const renderPass=new RenderPass(scene,camera);
+renderPass.clear=true;
+composer.addPass(renderPass);
+const bloomPass=new UnrealBloomPass(new THREE.Vector2(innerWidth,innerHeight),0.0,0.2,0.95);
+composer.addPass(bloomPass);
+composer.addPass(new ShaderPass(GammaCorrectionShader));
+
+// ════════════════════════════════════════════════════════
+//  DOT MATRIX SPHERE + MORPH
+// ════════════════════════════════════════════════════════
+const dotGeo=new THREE.BufferGeometry();
+const dotPositions=new Float32Array(shapeTargets[0]);
+const dotBasePos=new Float32Array(shapeTargets[0]);
+const dotMorphSource=new Float32Array(DOT_COUNT*3);
+const dotPhases=new Float32Array(DOT_COUNT);
+for(let i=0;i<DOT_COUNT;i++) dotPhases[i]=Math.random()*Math.PI*2;
+dotGeo.setAttribute('position',new THREE.BufferAttribute(dotPositions,3));
+dotGeo.setAttribute('aPhase',new THREE.BufferAttribute(dotPhases,1));
+
+const dotMat=new THREE.ShaderMaterial({
+  uniforms:{
+    uTime:{value:0},uNoise:{value:0.06},uSpeed:{value:0.2},uAudio:{value:0},
+    uCore:{value:new THREE.Vector3(0.42,0.50,0.86)},
+    uMouse:{value:new THREE.Vector2()},uMouseReact:{value:3.0},uDotSize:{value:1.0}
+  },
+  vertexShader:`
+    ${NOISE_GLSL}
+    uniform float uTime,uNoise,uSpeed,uAudio,uMouseReact,uDotSize;
+    uniform vec2 uMouse;
+    attribute float aPhase;
+    varying float vDepth,vDisp;
+    void main(){
+      vec3 p=position;
+      vec3 dir=normalize(p);
+      float n=snoise(dir*2.0+uTime*uSpeed*0.3)*uNoise
+            +snoise(dir*4.0-uTime*uSpeed*0.5)*uNoise*0.4
+            +snoise(dir*8.0+uTime*uSpeed*0.2)*uNoise*0.2;
+      // Audio-driven displacement — multi-frequency for organic speech feel
+      n+=uAudio*snoise(dir*3.0+uTime*1.8)*1.2;
+      n+=uAudio*snoise(dir*6.0-uTime*2.5)*0.7;
+      n+=uAudio*uAudio*snoise(dir*1.5+uTime*3.0)*1.0;
+      n+=uAudio*snoise(dir*10.0+uTime*4.0)*0.4;
+      n+=uAudio*uAudio*snoise(dir*12.0+uTime*5.5)*0.35;
+
+      // Enhanced mouse reaction
+      float mouseEff=dot(dir.xy,uMouse*uMouseReact)*0.4;
+      float mouseProx=1.0/(1.0+length(dir.xy-uMouse*0.5)*3.0);
+      float pulse=sin(uTime*1.2)*0.015;
+      p+=dir*(n+mouseEff+mouseProx*uMouseReact*0.15+pulse);
+      vDisp=n+uAudio*0.5;
+
+      vec4 mvPos=modelViewMatrix*vec4(p,1.0);
+      vDepth=-mvPos.z;
+      float sz=uDotSize+sin(aPhase+uTime*0.6)*0.5+uAudio*3.5;
+      gl_PointSize=sz*(220.0/-mvPos.z);
+      gl_Position=projectionMatrix*mvPos;
+    }`,
+  fragmentShader:`
+    uniform vec3 uCore;
+    uniform float uTime,uAudio;
+    varying float vDepth,vDisp;
+    void main(){
+      float d=length(gl_PointCoord-0.5);
+      if(d>0.48)discard;
+      float core=1.0-smoothstep(0.0,0.35,d);
+      float ring=smoothstep(0.3,0.45,d)*(1.0-smoothstep(0.45,0.48,d));
+      float iri=sin(vDisp*30.0+uTime*1.5)*0.5+0.5;
+      vec3 c=uCore*(0.6+core*0.6);
+      c=mix(c,uCore*1.3,iri*0.15);
+      c+=uCore*ring*0.4;
+      float depthFade=smoothstep(20.0,8.0,vDepth);
+      float alpha=(core*0.85+ring*0.3)*depthFade;
+      gl_FragColor=vec4(c*(1.0+uAudio*0.6),clamp(alpha*(1.0+uAudio*0.3),0.0,1.0));
+    }`,
+  transparent:true,depthWrite:false,blending:THREE.NormalBlending
+});
+
+const dotSphere=new THREE.Points(dotGeo,dotMat);
+scene.add(dotSphere);
+
+// Inner core
+const innerWire=new THREE.Mesh(new THREE.IcosahedronGeometry(0.5,2),
+  new THREE.MeshBasicMaterial({color:0x6a7fdb,wireframe:true,transparent:true,opacity:0.12}));
+scene.add(innerWire);
+const innerSolid=new THREE.Mesh(new THREE.IcosahedronGeometry(0.25,1),
+  new THREE.MeshStandardMaterial({color:0x6a7fdb,emissive:0x6a7fdb,emissiveIntensity:0.3,transparent:true,opacity:0.2}));
+scene.add(innerSolid);
+const shellWire=new THREE.Mesh(new THREE.IcosahedronGeometry(1.82,3),
+  new THREE.MeshBasicMaterial({color:0x6a7fdb,wireframe:true,transparent:true,opacity:0.03}));
+scene.add(shellWire);
+
+// ════════════════════════════════════════════════════════
+//  ORBITAL PARTICLES
+// ════════════════════════════════════════════════════════
+const ORB_COUNT=10000;   // calmer, cleaner halo (was 15000) — premium not busy
+const orbGeo=new THREE.BufferGeometry();
+const orbPos=new Float32Array(ORB_COUNT*3);
+const orbSpd=new Float32Array(ORB_COUNT),orbRad=new Float32Array(ORB_COUNT);
+const orbPhi=new Float32Array(ORB_COUNT),orbTheta=new Float32Array(ORB_COUNT);
+for(let i=0;i<ORB_COUNT;i++){
+  const shell=Math.floor(Math.random()*6);
+  orbRad[i]=2.2+shell*0.4+Math.random()*0.25;
+  orbSpd[i]=(0.08+Math.random()*0.35)*(Math.random()>0.5?1:-1);
+  orbPhi[i]=Math.acos(2*Math.random()-1);
+  orbTheta[i]=Math.random()*Math.PI*2;
+  orbPos[i*3]=orbRad[i]*Math.sin(orbPhi[i])*Math.cos(orbTheta[i]);
+  orbPos[i*3+1]=orbRad[i]*Math.cos(orbPhi[i]);
+  orbPos[i*3+2]=orbRad[i]*Math.sin(orbPhi[i])*Math.sin(orbTheta[i]);
+}
+orbGeo.setAttribute('position',new THREE.BufferAttribute(orbPos,3));
+const orbMat=new THREE.PointsMaterial({color:0x6a7fdb,size:0.02,transparent:true,opacity:0.65,
+  blending:THREE.AdditiveBlending,depthWrite:false,sizeAttenuation:true});
+scene.add(new THREE.Points(orbGeo,orbMat));
+
+// ════════════════════════════════════════════════════════
+//  RINGS, TERRAIN, RAYS, DEBRIS, TOPO, CROSSHAIR (v4)
+// ════════════════════════════════════════════════════════
+// Rings
+const ringsGroup=new THREE.Group();
+[{r:2.4,seg:256,dash:false,op:0.22,w:1.5},{r:2.9,seg:128,dash:true,op:0.10,w:1},
+ {r:3.5,seg:256,dash:false,op:0.15,w:1.2},{r:4.2,seg:128,dash:true,op:0.08,w:1},
+ {r:5.0,seg:256,dash:false,op:0.10,w:1},{r:6.0,seg:128,dash:true,op:0.05,w:0.8}].forEach((def,i)=>{
+  const curve=new THREE.EllipseCurve(0,0,def.r,def.r,0,Math.PI*2,false,0);
+  const pts=curve.getPoints(def.seg).map(p=>new THREE.Vector3(p.x,p.y,0));
+  const geo=new THREE.BufferGeometry().setFromPoints(pts);
+  let line;
+  if(def.dash){
+    const mat=new THREE.LineDashedMaterial({color:0x6a7fdb,transparent:true,opacity:def.op,
+      dashSize:0.25+i*0.08,gapSize:0.12+i*0.04,blending:THREE.AdditiveBlending});
+    line=new THREE.Line(geo,mat);line.computeLineDistances();
+  }else{
+    line=new THREE.Line(geo,new THREE.LineBasicMaterial({color:0x6a7fdb,transparent:true,opacity:def.op,blending:THREE.AdditiveBlending}));
+  }
+  line.userData={speed:0.012+i*0.006,dir:i%2?-1:1};
+  ringsGroup.add(line);
+});
+for(let i=0;i<72;i++){
+  const a=(i/72)*Math.PI*2,inner=i%6===0?2.2:2.3,outer=2.5;
+  const pts=[new THREE.Vector3(Math.cos(a)*inner,Math.sin(a)*inner,0),new THREE.Vector3(Math.cos(a)*outer,Math.sin(a)*outer,0)];
+  ringsGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),
+    new THREE.LineBasicMaterial({color:0x6a7fdb,transparent:true,opacity:i%6===0?0.25:0.08,blending:THREE.AdditiveBlending})));
+}
+scene.add(ringsGroup);
+
+// ── Rippling PLASMA RING (boot-clip language) — a single elegant closed line
+//    whose radius ripples with time + JARVIS's real voice level. CPU-rippled
+//    (same cheap pattern as the topo rings) so it stays light on Intel UHD.
+const PLASMA_SEG=200;
+const plasmaGeo=new THREE.BufferGeometry();
+const plasmaPos=new Float32Array((PLASMA_SEG+1)*3);
+plasmaGeo.setAttribute('position',new THREE.BufferAttribute(plasmaPos,3));
+const plasmaMat=new THREE.LineBasicMaterial({color:0x4aefff,transparent:true,opacity:0.30,blending:THREE.AdditiveBlending});
+const plasmaRing=new THREE.Line(plasmaGeo,plasmaMat);
+scene.add(plasmaRing);
+const PLASMA_BASE=2.12;
+// Soft echo ring just outside it for depth
+const plasmaGeo2=new THREE.BufferGeometry();
+const plasmaPos2=new Float32Array((PLASMA_SEG+1)*3);
+plasmaGeo2.setAttribute('position',new THREE.BufferAttribute(plasmaPos2,3));
+const plasmaMat2=new THREE.LineBasicMaterial({color:0x4aefff,transparent:true,opacity:0.10,blending:THREE.AdditiveBlending});
+const plasmaRing2=new THREE.Line(plasmaGeo2,plasmaMat2);
+scene.add(plasmaRing2);
+
+// Terrain
+const terrainMat=new THREE.ShaderMaterial({
+  uniforms:{uTime:{value:0},uColor:{value:new THREE.Vector3(0.29,0.62,1.0)}},
+  vertexShader:`${NOISE_GLSL}
+    uniform float uTime;varying float vH;varying vec3 vP;
+    void main(){vec3 p=position;
+      float n=snoise(vec3(p.x*0.06,p.y*0.06,uTime*0.05))*3.0+snoise(vec3(p.x*0.12,p.y*0.12,uTime*0.03))*1.5+snoise(vec3(p.x*0.25,p.y*0.25,uTime*0.08))*0.5;
+      p.z=n;vH=n;vP=p;gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.0);}`,
+  fragmentShader:`uniform vec3 uColor;varying float vH;varying vec3 vP;
+    void main(){float fade=smoothstep(50.0,10.0,length(vP.xy));float lines=abs(fract(vH*0.5)-0.5)*2.0;
+      gl_FragColor=vec4(uColor,fade*0.05*(0.5+lines*0.5));}`,
+  transparent:true,wireframe:true,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide
+});
+const terrain=new THREE.Mesh(new THREE.PlaneGeometry(80,40,120,60),terrainMat);
+terrain.rotation.x=-Math.PI/2-0.15;terrain.position.set(0,-6,-8);
+scene.add(terrain);
+
+// Rays
+const rayGroup=new THREE.Group();
+for(let i=0;i<20;i++){
+  const angle=(i/20)*Math.PI*2+Math.random()*0.04,start=3+Math.random()*1.5,len=8+Math.random()*14;
+  const pts=[new THREE.Vector3(Math.cos(angle)*start,Math.sin(angle)*start,0),new THREE.Vector3(Math.cos(angle)*len,Math.sin(angle)*len,0)];
+  const mat=new THREE.LineBasicMaterial({color:0x4aefff,transparent:true,opacity:0.02+Math.random()*0.03,blending:THREE.AdditiveBlending});
+  const line=new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),mat);
+  line.userData={baseOp:mat.opacity,angle};rayGroup.add(line);
+}
+scene.add(rayGroup);
+
+// Debris
+const DEBRIS_COUNT=1600;   // fewer floating specks — less noise
+const debrisGeo=new THREE.BufferGeometry();
+const debrisPos=new Float32Array(DEBRIS_COUNT*3),debrisSz=new Float32Array(DEBRIS_COUNT);
+for(let i=0;i<DEBRIS_COUNT;i++){
+  const a=Math.random()*Math.PI*2,d=4+Math.random()*25;
+  debrisPos[i*3]=Math.cos(a)*d;debrisPos[i*3+1]=Math.sin(a)*d;debrisPos[i*3+2]=(Math.random()-0.5)*10;
+  debrisSz[i]=Math.random()<0.04?3+Math.random()*4:0.3+Math.random()*1.2;
+}
+debrisGeo.setAttribute('position',new THREE.BufferAttribute(debrisPos,3));
+debrisGeo.setAttribute('aSize',new THREE.BufferAttribute(debrisSz,1));
+const debrisMat=new THREE.ShaderMaterial({
+  uniforms:{uTime:{value:0},uColor:{value:new THREE.Vector3(0.29,0.62,1.0)}},
+  vertexShader:`uniform float uTime;attribute float aSize;varying float vA;
+    void main(){vec3 p=position;p.x+=sin(uTime*0.15+p.y*0.08)*0.6;p.y+=cos(uTime*0.12+p.x*0.06)*0.6;
+      vec4 mv=modelViewMatrix*vec4(p,1.0);vA=smoothstep(50.0,5.0,-mv.z)*0.5;
+      gl_PointSize=aSize*(100.0/-mv.z);gl_Position=projectionMatrix*mv;}`,
+  fragmentShader:`uniform vec3 uColor;varying float vA;
+    void main(){float d=length(gl_PointCoord-0.5);if(d>0.5)discard;gl_FragColor=vec4(uColor+exp(-d*3.0)*0.2,(1.0-d*2.0)*vA);}`,
+  transparent:true,depthWrite:false,blending:THREE.AdditiveBlending
+});
+scene.add(new THREE.Points(debrisGeo,debrisMat));
+
+// Topo contours
+const topoGroup=new THREE.Group();
+for(let c=0;c<5;c++){
+  const pts=[];for(let i=0;i<=200;i++){
+    const a=(i/200)*Math.PI*2,r=8+c*1.8+Math.sin(a*3+c)*0.9+Math.sin(a*7-c*0.5)*0.5+Math.sin(a*13)*0.25;
+    pts.push(new THREE.Vector3(Math.cos(a)*r,Math.sin(a)*r,-1-c*0.4));
+  }
+  const line=new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),
+    new THREE.LineBasicMaterial({color:0x4aefff,transparent:true,opacity:0.03-c*0.004,blending:THREE.AdditiveBlending}));
+  line.userData={layer:c};topoGroup.add(line);
+}
+scene.add(topoGroup);
+
+// Crosshair
+const xhG=new THREE.Group(),xhM=new THREE.LineBasicMaterial({color:0x4aefff,transparent:true,opacity:0.09,blending:THREE.AdditiveBlending});
+[[-0.6,0,0,0.6,0,0],[0,-0.6,0,0,0.6,0]].forEach(c=>{
+  xhG.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(c[0],c[1],c[2]),new THREE.Vector3(c[3],c[4],c[5])]),xhM));
+});
+const circ=new THREE.EllipseCurve(0,0,0.35,0.35,0,Math.PI*2,false,0);
+xhG.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(circ.getPoints(64).map(p=>new THREE.Vector3(p.x,p.y,0))),
+  new THREE.LineBasicMaterial({color:0x4aefff,transparent:true,opacity:0.05,blending:THREE.AdditiveBlending})));
+scene.add(xhG);
+
+// ════════════════════════════════════════════════════════
+//  FULL-SCREEN MOUSE-REACTIVE BACKGROUND SHADER
+// ════════════════════════════════════════════════════════
+const bgShaderMat=new THREE.ShaderMaterial({
+  uniforms:{
+    t:{value:0},
+    mouse:{value:new THREE.Vector2(0.5,0.5)},
+    r:{value:new THREE.Vector2(innerWidth,innerHeight)},
+    uCore:{value:new THREE.Vector3(0.42,0.50,0.86)},
+    uAccent:{value:new THREE.Vector3(0.29,0.62,1.0)},
+    uIntensity:{value:1.0},uBgIntensity:{value:0.04}
+  },
+  vertexShader:`varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position,1.0);}`,
+  fragmentShader:`
+    ${NOISE_2D_GLSL}
+    uniform float t;
+    uniform vec2 mouse;
+    uniform vec2 r;
+    uniform vec3 uCore;
+    uniform vec3 uAccent;
+    uniform float uIntensity,uBgIntensity;
+    varying vec2 vUv;
+
+    float starfield(vec2 uv,float time){
+      vec2 id=floor(uv*30.0);
+      vec2 f=fract(uv*30.0)-0.5;
+      float rnd=fract(sin(dot(id,vec2(127.1,311.7)))*43758.5453);
+      float star=smoothstep(0.4,0.0,length(f))*step(0.97,rnd);
+      float twinkle=sin(time*3.0+rnd*6.28)*0.5+0.5;
+      return star*twinkle;
+    }
+
+    void main(){
+      vec2 uv=(vUv-0.5)*2.0;
+      uv.x*=r.x/r.y;
+      vec2 uv0=uv;
+      vec3 col=vec3(0.0);
+
+      // Background noise
+      float noise=(snoise2(uv*0.5+t*0.02)+1.0)*0.5;
+      col+=noise*uCore*0.08;
+
+      // Mouse UV attraction — KEY EFFECT from original
+      vec2 mouse_uv=(mouse-0.5)*2.0;
+      mouse_uv.x*=r.x/r.y;
+      float mouseDist=length(uv-mouse_uv);
+      uv+=(mouse_uv-uv)*(0.3/(mouseDist+0.5));
+
+      // Mouse glow sphere (pulsing)
+      float mouseGlow=0.1/(mouseDist+0.1);
+      mouseGlow*=(sin(t*1.5)*0.5+0.5)*0.7+0.3;
+      col+=mouseGlow*vec3(uCore.x*1.2,uCore.y*0.9,uCore.z*1.1)*0.15;
+
+      // Circle ripple from center
+      float dist=length(uv0);
+      float circle=abs(sin(dist*4.0-t*2.0))*exp(-dist*0.5);
+      col+=circle*uAccent*0.04;
+
+      // Starfield
+      col+=starfield(uv0*2.0+t*0.01,t)*vec3(1.0,0.9,0.8)*0.5;
+
+      // Additional subtle grid
+      float grid=smoothstep(0.95,1.0,abs(sin(uv0.x*20.0)))+smoothstep(0.95,1.0,abs(sin(uv0.y*20.0)));
+      col+=grid*uAccent*0.008;
+
+      // Vignette
+      float vig=1.0-dot(uv0*0.4,uv0*0.4);
+      col*=vig;
+
+      // Intensity control from settings
+      col*=uIntensity*0.7*uBgIntensity*2.0;
+
+      gl_FragColor=vec4(col,1.0);
+    }`,
+  depthWrite:false,depthTest:false,
+  fog:false,side:THREE.DoubleSide
+});
+
+// Full-screen quad using NDC coordinates (-1 to 1)
+const bgQuadGeo=new THREE.PlaneGeometry(2,2);
+const bgQuad=new THREE.Mesh(bgQuadGeo,bgShaderMat);
+bgQuad.frustumCulled=false;
+bgQuad.renderOrder=-1000;
+
+// Separate scene+camera for background (rendered before main)
+const bgScene=new THREE.Scene();
+const bgCamera=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
+bgScene.add(bgQuad);
+const bgRT=new THREE.WebGLRenderTarget(innerWidth,innerHeight);
+
+// Init freq bars
+const freqBarsEl=document.getElementById('freqBars');
+for(let i=0;i<16;i++){const b=document.createElement('div');b.className='hud-mini-bar';b.style.height=(2+Math.random()*8)+'px';freqBarsEl.appendChild(b);}
+
+// ════════════════════════════════════════════════════════
+//  SHAPE MORPH ENGINE
+// ════════════════════════════════════════════════════════
+let morphProgress=0,morphDuration=2.0; // seconds
+let morphStartTime=0;
+
+function morphToShape(idx){
+  if(isMorphing||idx===currentShapeIdx)return;
+  isMorphing=true;
+  dotMorphSource.set(dotBasePos); // snapshot current base
+  currentShapeIdx=idx;
+  morphProgress=0;
+  morphStartTime=clock.getElapsedTime();
+  document.getElementById('shapeDisplay').textContent=SHAPES[idx].name;
+  // Update active button
+  document.querySelectorAll('.s-shape').forEach((b,i)=>b.classList.toggle('active',i===idx));
+}
+
+function updateMorph(t){
+  if(!isMorphing)return;
+  const elapsed=t-morphStartTime;
+  morphProgress=Math.min(elapsed/morphDuration,1.0);
+  // Smooth ease: cubic bezier approximation
+  const p=morphProgress<0.5?4*morphProgress*morphProgress*morphProgress:1-Math.pow(-2*morphProgress+2,3)/2;
+  const target=shapeTargets[currentShapeIdx];
+  for(let i=0;i<DOT_COUNT*3;i++){
+    dotBasePos[i]=dotMorphSource[i]+(target[i]-dotMorphSource[i])*p;
+    dotPositions[i]=dotBasePos[i];
+  }
+  dotGeo.attributes.position.needsUpdate=true;
+  if(morphProgress>=1.0){
+    isMorphing=false;
+    dotBasePos.set(target);
+  }
+}
+
+// ════════════════════════════════════════════════════════
+//  SETTINGS PANEL LOGIC
+// ════════════════════════════════════════════════════════
+window.toggleSettings=function(){
+  settingsOpen=!settingsOpen;
+  document.getElementById('settingsPanel').classList.toggle('open',settingsOpen);
+  document.getElementById('settingsToggle').classList.toggle('active',settingsOpen);
+  document.getElementById('chatPanel').classList.toggle('hidden-by-settings',settingsOpen);
+};
+
+// ── JARVIS control section — real actions ────────────────────────────────
+(function(){
+  const JVTOK="__TOKEN__";
+  const inApp=/QtWebEngine/i.test(navigator.userAgent);
+  const go=p=>{ if(inApp) location.href=p; else window.open(p,'_blank'); };
+  document.querySelectorAll('.s-nav[data-go]').forEach(b=>b.addEventListener('click',()=>go(b.dataset.go)));
+
+  // Diagnose+heal via Claude (read-only report; result shows on /answer)
+  const dbtn=document.getElementById('sDiagnose');
+  if(dbtn) dbtn.addEventListener('click',async()=>{
+    dbtn.disabled=true; const old=dbtn.textContent; dbtn.textContent='⏳ Claude يشخّص…';
+    try{
+      await fetch('/api/claude-report',{method:'POST',
+        headers:{'Authorization':'Bearer '+JVTOK,'Content-Type':'application/json'},body:'{}'});
+      dbtn.textContent='✅ بدأ — شوف /answer';
+    }catch(e){ dbtn.textContent='⚠️ شغّله من الطرفية'; }
+    setTimeout(()=>{ dbtn.textContent=old; dbtn.disabled=false; },4000);
+  });
+
+  // RTL toggle — flips the whole UI direction (Arabic)
+  const rtl=document.getElementById('sRtl');
+  if(rtl){
+    try{ if(localStorage.getItem('jvRtl')==='1'){ rtl.checked=true; document.documentElement.setAttribute('dir','rtl'); } }catch(_){}
+    rtl.addEventListener('change',()=>{ const on=rtl.checked;
+      document.documentElement.setAttribute('dir',on?'rtl':'ltr');
+      try{ localStorage.setItem('jvRtl',on?'1':'0'); }catch(_){}
+    });
+  }
+})();
+
+// Shape buttons
+document.querySelectorAll('.s-shape').forEach((btn,i)=>{
+  btn.addEventListener('click',()=>morphToShape(i));
+});
+
+// Color schemes
+document.querySelectorAll('.s-scheme').forEach(dot=>{
+  dot.addEventListener('click',()=>{
+    document.querySelectorAll('.s-scheme').forEach(d=>d.classList.remove('active'));
+    dot.classList.add('active');
+    activeScheme=dot.dataset.scheme;
+    const cs=COLOR_SCHEMES[activeScheme];
+    if(activeScheme!=='jarvis'){
+      userCfg.coreColorOverride=cs.core;
+      userCfg.accentColorOverride=cs.accent;
+    }else{
+      userCfg.coreColorOverride=null;
+      userCfg.accentColorOverride=null;
+    }
+  });
+});
+
+// Visual sliders
+// Bloom: 0-500 → 0.0-5.0 (real bloom strength)
+document.getElementById('sBloom').oninput=e=>{userCfg.bloomOverride=e.target.value/100;document.getElementById('sBloomVal').textContent=userCfg.bloomOverride.toFixed(2);};
+// Noise: 0-500 → 0.0-5.0 (displacement amplitude)
+document.getElementById('sNoise').oninput=e=>{userCfg.noiseOverride=e.target.value/100;document.getElementById('sNoiseVal').textContent=userCfg.noiseOverride.toFixed(2);};
+// Speed: 0-500 → 0.0-10.0 (animation speed multiplier)
+document.getElementById('sSpeed').oninput=e=>{userCfg.speedOverride=e.target.value/50;document.getElementById('sSpeedVal').textContent=userCfg.speedOverride.toFixed(1);};
+// Exposure: 0-500 → 0.0-5.0 (tone mapping exposure)
+document.getElementById('sExposure').oninput=e=>{userCfg.exposure=e.target.value/100;document.getElementById('sExposureVal').textContent=userCfg.exposure.toFixed(2);renderer.toneMappingExposure=userCfg.exposure;};
+// Mouse Glow: -500 to 500 → -5.0 to 5.0 (glow intensity around cursor)
+document.getElementById('sMouseGlow').oninput=e=>{userCfg.mouseGlow=e.target.value/100;document.getElementById('sMouseGlowVal').textContent=e.target.value;};
+// Mouse React: 0-500 → 0-500% (sphere deformation toward cursor)
+document.getElementById('sMouseReact').oninput=e=>{userCfg.mouseReact=e.target.value/100;document.getElementById('sMouseReactVal').textContent=e.target.value+'%';};
+
+// Color pickers
+document.getElementById('sCoreColor').oninput=e=>{const c=new THREE.Color(e.target.value);userCfg.coreColorOverride=[c.r,c.g,c.b];};
+document.getElementById('sAccentColor').oninput=e=>{const c=new THREE.Color(e.target.value);userCfg.accentColorOverride=[c.r,c.g,c.b];};
+document.getElementById('sGlowColor').oninput=e=>{userCfg.glowColor=e.target.value;};
+
+// Sensitivity
+document.getElementById('sSensitivity').onchange=e=>{userCfg.sensitivity=parseFloat(e.target.value);};
+
+// Human voice filter
+document.getElementById('sHumanVoice').onchange=e=>{
+  userCfg.humanVoice=e.target.checked;
+  if(isVoiceActive) setupAudioNodes();
+};
+
+// Display toggles
+document.body.classList.add('hud-hidden'); // Start with sphere only
+document.getElementById('sShowHud').onchange=e=>{
+  document.body.classList.toggle('hud-hidden',!e.target.checked);
+  if(e.target.checked){
+    document.getElementById('sShowThink').checked=true;
+    document.getElementById('sShowChat').checked=true;
+    document.getElementById('sShowCenterChat').checked=true;
+    document.getElementById('thinkPanel').classList.remove('hidden-panel');
+    document.getElementById('chatPanel').classList.remove('hidden-panel');
+    document.getElementById('centerChat').classList.remove('hidden-panel');
+  }
+};
+document.getElementById('sShowThink').onchange=e=>{document.getElementById('thinkPanel').classList.toggle('hidden-panel',!e.target.checked);};
+document.getElementById('sShowChat').onchange=e=>{document.getElementById('chatPanel').classList.toggle('hidden-panel',!e.target.checked);};
+document.getElementById('sShowCenterChat').onchange=e=>{document.getElementById('centerChat').classList.toggle('hidden-panel',!e.target.checked);};
+
+// Center chat input wiring
+document.getElementById('centerChatInput').addEventListener('keydown',e=>{
+  if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();sendCenterChat();}
+});
+document.getElementById('centerSendBtn').addEventListener('click',sendCenterChat);
+function sendCenterChat(){
+  const inp=document.getElementById('centerChatInput');
+  const txt=inp.value.trim();if(!txt)return;
+  inp.value='';
+  addMessage(txt,'user');
+  processCommand(txt);
+}
+
+// Animation controls
+userCfg.dotSize=1.0;userCfg.voiceRate=1.10;userCfg.voicePitch=1.50;userCfg.bgIntensity=0.04;
+// Dot Size: 0-500 → 0.0-5.0 (point sprite radius)
+document.getElementById('sDotSize').oninput=e=>{userCfg.dotSize=e.target.value/100;document.getElementById('sDotSizeVal').textContent=userCfg.dotSize.toFixed(1);};
+// Voice Rate: 0-500 → 0.0-5.0 (speech synthesis speed)
+document.getElementById('sVoiceRate').oninput=e=>{userCfg.voiceRate=e.target.value/100;document.getElementById('sVoiceRateVal').textContent=userCfg.voiceRate.toFixed(2);};
+// Voice Pitch: 0-500 → 0.0-5.0 (speech synthesis pitch)
+document.getElementById('sVoicePitch').oninput=e=>{userCfg.voicePitch=e.target.value/100;document.getElementById('sVoicePitchVal').textContent=userCfg.voicePitch.toFixed(2);};
+// BG Intensity: 0-500 → 0-500% (background shader brightness)
+document.getElementById('sBgIntensity').oninput=e=>{userCfg.bgIntensity=e.target.value/100;document.getElementById('sBgIntensityVal').textContent=e.target.value+'%';};
+
+// ════════════════════════════════════════════════════════
+//  I18N — Arabic / English UI
+// ════════════════════════════════════════════════════════
+const I18N={
+  en:{
+    coreShape:'Core Shape',colorScheme:'Color Scheme',visualControls:'Visual Controls',
+    bloom:'Bloom',noise:'Noise',speed:'Speed',exposure:'Exposure',mouseGlow:'Mouse Glow',mouseReact:'Mouse React',
+    customColors:'Custom Colors',core:'Core',accent:'Accent',bgGlow:'BG Glow',
+    audioVoice:'Audio & Voice',sensitivity:'Sensitivity',humanVoice:'Human voice filter',audioFile:'Audio File',recordAudio:'Record Audio',
+    display:'Display',showHud:'Show HUD panels',showThink:'Show thinking panel',showChat:'Show chat panel',showCenterChat:'Show center chat',
+    animation:'Animation',dotCount:'Dot Size',voiceRate:'Voice Rate',voicePitch:'Voice Pitch',bgIntensity:'BG Intensity',
+    language:'Language',uiLang:'UI Language',resetDefaults:'Reset Defaults',
+    chatTitle:'JARVIS LINK',thinkTitle:'System Reasoning',thinkIdle:'Idle',
+    stateStandby:'STANDBY',stateListening:'LISTENING',stateProcessing:'PROCESSING',stateSpeaking:'SPEAKING',
+    stateSleeping:'SLEEPING',stateIntrospect:'SELF-THINK',
+    detailStandby:'Neural Core Online',detailListening:'Audio Stream Active',detailProcessing:'Neural Processing',detailSpeaking:'Voice Synthesis Active',
+    detailSleeping:'Low-Power Standby',detailIntrospect:'Internal Reasoning Active',
+    chatPlaceholder:'Type a command...',chatAwaiting:'Awaiting Input',chatListening:'Listening...',chatProcessing:'Processing...',chatSpeaking:'Speaking...',
+    chatSleeping:'Sleep Mode',chatIntrospect:'Self-Thinking...'
+  },
+  ar:{
+    coreShape:'شكل النواة',colorScheme:'نظام الألوان',visualControls:'التحكم البصري',
+    bloom:'التوهج',noise:'التشويش',speed:'السرعة',exposure:'التعريض',mouseGlow:'توهج الماوس',mouseReact:'تفاعل الماوس',
+    customColors:'ألوان مخصصة',core:'النواة',accent:'اللون الثانوي',bgGlow:'توهج الخلفية',
+    audioVoice:'الصوت والنطق',sensitivity:'الحساسية',humanVoice:'فلتر الصوت البشري',audioFile:'ملف صوتي',recordAudio:'تسجيل صوت',
+    display:'العرض',showHud:'إظهار لوحات HUD',showThink:'إظهار لوحة التفكير',showChat:'إظهار لوحة المحادثة',showCenterChat:'إظهار شريط الأوامر',
+    animation:'الحركة',dotCount:'حجم النقاط',voiceRate:'سرعة الصوت',voicePitch:'نبرة الصوت',bgIntensity:'شدة الخلفية',
+    language:'اللغة',uiLang:'لغة الواجهة',resetDefaults:'إعادة الافتراضي',
+    chatTitle:'رابط جارفس',thinkTitle:'تفكير النظام',thinkIdle:'خامل',
+    stateStandby:'استعداد',stateListening:'استماع',stateProcessing:'معالجة',stateSpeaking:'تحدث',
+    stateSleeping:'نوم',stateIntrospect:'تفكير ذاتي',
+    detailStandby:'النواة العصبية متصلة',detailListening:'تدفق صوتي نشط',detailProcessing:'معالجة عصبية',detailSpeaking:'تركيب صوتي نشط',
+    detailSleeping:'وضع الطاقة المنخفضة',detailIntrospect:'تفكير داخلي نشط',
+    chatPlaceholder:'اكتب أمراً...',chatAwaiting:'بانتظار الأمر',chatListening:'جاري الاستماع...',chatProcessing:'جاري المعالجة...',chatSpeaking:'جاري التحدث...',
+    chatSleeping:'وضع النوم',chatIntrospect:'تفكير ذاتي...'
+  }
+};
+let currentLang='en';
+function applyLang(lang){
+  currentLang=lang;const t=I18N[lang];
+  document.documentElement.lang=lang;document.documentElement.dir=lang==='ar'?'rtl':'ltr';
+  // Settings section titles
+  const titleMap={0:'coreShape',1:'colorScheme',2:'visualControls',3:'customColors',4:'audioVoice',5:'display',6:'animation',7:'language'};
+  document.querySelectorAll('.s-title').forEach((el,i)=>{if(titleMap[i]&&t[titleMap[i]])el.textContent=t[titleMap[i]];});
+  // Labels via data-i18n
+  document.querySelectorAll('[data-i18n]').forEach(el=>{const k=el.dataset.i18n;if(t[k])el.textContent=t[k];});
+  // Settings labels (non data-i18n)
+  const lblMap={'Bloom':'bloom','Noise':'noise','Speed':'speed','Exposure':'exposure','Mouse Glow':'mouseGlow','Mouse React':'mouseReact','Core':'core','Accent':'accent','BG Glow':'bgGlow','Sensitivity':'sensitivity','Audio File':'audioFile','Dot Size':'dotCount','Voice Rate':'voiceRate','Voice Pitch':'voicePitch','BG Intensity':'bgIntensity'};
+  document.querySelectorAll('.s-label:not([data-i18n])').forEach(el=>{
+    const k=lblMap[el.textContent.trim()]||Object.keys(lblMap).find(key=>el.textContent.trim().toUpperCase()===key.toUpperCase());
+    if(k&&t[lblMap[k]||k])el.textContent=t[lblMap[k]||k];
+  });
+  // Chat panel
+  const chatT=document.querySelector('.chat-title');if(chatT)chatT.textContent=t.chatTitle;
+  const thinkT=document.querySelector('.think-title');if(thinkT)thinkT.textContent=t.thinkTitle;
+  document.getElementById('chatInput').placeholder=t.chatPlaceholder;
+  // Record button
+  document.getElementById('sRecordBtn').textContent=t.recordAudio;
+  // State detail translations stored for runtime
+  STATES.standby.label=t.stateStandby;STATES.standby.detail=t.detailStandby;
+  STATES.listening.label=t.stateListening;STATES.listening.detail=t.detailListening;
+  STATES.processing.label=t.stateProcessing;STATES.processing.detail=t.detailProcessing;
+  STATES.speaking.label=t.stateSpeaking;STATES.speaking.detail=t.detailSpeaking;
+  STATES.sleeping.label=t.stateSleeping;STATES.sleeping.detail=t.detailSleeping;
+  STATES.introspect.label=t.stateIntrospect;STATES.introspect.detail=t.detailIntrospect;
+  // Center chat placeholder
+  document.getElementById('centerChatInput').placeholder=t.chatPlaceholder;
+  // Refresh current state display (pill stays bilingual AR·EN regardless of UI lang)
+  renderStatePill(currentState);
+}
+document.getElementById('sLang').onchange=e=>applyLang(e.target.value);
+
+// Audio file
+document.getElementById('sAudioFile').onchange=e=>{
+  const file=e.target.files[0];
+  if(!file)return;
+  audioFileEl.src=URL.createObjectURL(file);
+  usingFileAudio=true;
+  if(!audioContext) audioContext=new(window.AudioContext||window.webkitAudioContext)();
+  if(!analyser){analyser=audioContext.createAnalyser();analyser.fftSize=256;analyser.smoothingTimeConstant=0.8;dataArray=new Uint8Array(analyser.frequencyBinCount);}
+  if(currentFileSource){try{currentFileSource.disconnect();}catch(e){}}
+  currentFileSource=audioContext.createMediaElementSource(audioFileEl);
+  currentFileSource.connect(analyser);
+  analyser.connect(audioContext.destination);
+  audioFileEl.play();
+  transitionState('listening');
+};
+
+// Recording
+window.toggleRecording=function(){
+  if(!analyser){alert('Start voice or load audio first.');return;}
+  if(!isRecording){
+    audioChunks=[];
+    const stream=usingFileAudio?audioFileEl.captureStream():micStream;
+    if(!stream)return;
+    mediaRecorder=new MediaRecorder(stream);
+    mediaRecorder.ondataavailable=e=>audioChunks.push(e.data);
+    mediaRecorder.onstop=()=>{
+      const blob=new Blob(audioChunks,{type:'audio/webm'});
+      const a=document.createElement('a');a.href=URL.createObjectURL(blob);
+      a.download=`jarvis_rec_${Date.now()}.webm`;a.click();
+    };
+    mediaRecorder.start();isRecording=true;
+    document.getElementById('sRecordBtn').textContent='Stop & Save';
+    document.getElementById('sRecordBtn').classList.add('active');
+    document.getElementById('sRecordStatus').style.display='block';
+  }else{
+    mediaRecorder.stop();isRecording=false;
+    document.getElementById('sRecordBtn').textContent='Record Audio';
+    document.getElementById('sRecordBtn').classList.remove('active');
+    document.getElementById('sRecordStatus').style.display='none';
+  }
+};
+
+window.resetSettings=function(){
+  userCfg.bloomOverride=0.0;userCfg.noiseOverride=1.0;userCfg.speedOverride=2.0;
+  userCfg.exposure=1.33;userCfg.mouseGlow=1.0;userCfg.mouseReact=3.0;
+  userCfg.dotSize=1.0;userCfg.voiceRate=1.10;userCfg.voicePitch=1.50;userCfg.bgIntensity=0.04;
+  userCfg.coreColorOverride=null;userCfg.accentColorOverride=null;
+  renderer.toneMappingExposure=1.33;activeScheme='jarvis';
+  document.getElementById('sBloom').value=0;document.getElementById('sBloomVal').textContent='0.00';
+  document.getElementById('sNoise').value=100;document.getElementById('sNoiseVal').textContent='1.00';
+  document.getElementById('sSpeed').value=100;document.getElementById('sSpeedVal').textContent='2.0';
+  document.getElementById('sExposure').value=133;document.getElementById('sExposureVal').textContent='1.33';
+  document.getElementById('sMouseGlow').value=100;document.getElementById('sMouseGlowVal').textContent='100';
+  document.getElementById('sMouseReact').value=300;document.getElementById('sMouseReactVal').textContent='300%';
+  document.getElementById('sDotSize').value=100;document.getElementById('sDotSizeVal').textContent='1.0';
+  document.getElementById('sVoiceRate').value=110;document.getElementById('sVoiceRateVal').textContent='1.10';
+  document.getElementById('sVoicePitch').value=150;document.getElementById('sVoicePitchVal').textContent='1.50';
+  document.getElementById('sBgIntensity').value=4;document.getElementById('sBgIntensityVal').textContent='4%';
+  document.querySelectorAll('.s-scheme').forEach(d=>d.classList.toggle('active',d.dataset.scheme==='jarvis'));
+  document.getElementById('sShowHud').checked=false;document.body.classList.add('hud-hidden');
+  document.getElementById('sShowThink').checked=true;document.getElementById('sShowChat').checked=true;
+  document.getElementById('sShowCenterChat').checked=true;document.getElementById('centerChat').classList.remove('hidden-panel');
+  document.getElementById('thinkPanel').classList.remove('hidden-panel');document.getElementById('chatPanel').classList.remove('hidden-panel');
+  morphToShape(0);transitionState('standby');
+};
+
+// ════════════════════════════════════════════════════════
+//  VOICE SYSTEM (v4 preserved)
+// ════════════════════════════════════════════════════════
+window.toggleVoice=function(){if(isVoiceActive){stopVoice();return;}startVoice();};
+
+async function setupAudioNodes(){
+  if(!audioContext)return;
+  // Reconnect with optional voice filter
+  // Only for mic mode
+  if(!usingFileAudio&&micStream){
+    const src=audioContext.createMediaStreamSource(micStream);
+    if(userCfg.humanVoice){
+      voiceFilter=audioContext.createBiquadFilter();voiceFilter.type='bandpass';
+      voiceFilter.frequency.value=1000;voiceFilter.Q.value=1.0;
+      src.connect(voiceFilter);voiceFilter.connect(analyser);
+    }else{src.connect(analyser);}
+  }
+}
+
+async function startVoice(){
+  try{
+    audioContext=new(window.AudioContext||window.webkitAudioContext)();
+    micStream=await navigator.mediaDevices.getUserMedia({audio:true});
+    analyser=audioContext.createAnalyser();analyser.fftSize=256;analyser.smoothingTimeConstant=0.8;
+    dataArray=new Uint8Array(analyser.frequencyBinCount);
+    const src=audioContext.createMediaStreamSource(micStream);
+    if(userCfg.humanVoice){
+      voiceFilter=audioContext.createBiquadFilter();voiceFilter.type='bandpass';
+      voiceFilter.frequency.value=1000;voiceFilter.Q.value=1.0;
+      src.connect(voiceFilter);voiceFilter.connect(analyser);
+    }else{src.connect(analyser);}
+
+    const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+    if(SR){
+      recognition=new SR();recognition.continuous=true;recognition.interimResults=true;recognition.lang='en-US';
+      recognition.onresult=e=>{
+        let interim='',final='';
+        for(let i=e.resultIndex;i<e.results.length;i++){const t=e.results[i][0].transcript;if(e.results[i].isFinal)final+=t;else interim+=t;}
+        if(interim){addMessage('user',interim,true);transitionState('listening');}
+        if(final){addMessage('user',final,false);transitionState('processing');document.getElementById('chatStatus').textContent='Processing...';setTimeout(()=>processCommand(final),600);}
+      };
+      recognition.onerror=e=>{if(e.error!=='no-speech')console.warn('SR:',e.error);};
+      recognition.onend=()=>{if(isVoiceActive)recognition.start();};
+      recognition.start();
+    }
+    isVoiceActive=true;usingFileAudio=false;
+    document.getElementById('voiceBtn').classList.add('active');
+    document.getElementById('voiceLinkDisplay').textContent='Online';
+    document.getElementById('voiceBuffer').textContent='12 ms';
+    document.getElementById('chatStatus').textContent='Listening...';
+    transitionState('listening');
+  }catch(err){console.error('Voice init failed:',err);document.getElementById('voiceLinkDisplay').textContent='Denied';}
+}
+
+function stopVoice(){
+  if(recognition){recognition.abort();recognition=null;}
+  if(micStream){micStream.getTracks().forEach(t=>t.stop());micStream=null;}
+  if(audioContext&&!usingFileAudio){audioContext.close();audioContext=null;}
+  analyser=null;dataArray=null;voiceFilter=null;
+  isVoiceActive=false;voiceLevel=0;
+  document.getElementById('voiceBtn').classList.remove('active');
+  document.getElementById('voiceLinkDisplay').textContent='Offline';
+  document.getElementById('voiceBuffer').textContent='0 ms';
+  document.getElementById('chatStatus').textContent='Awaiting Input';
+  transitionState('standby');
+}
+
+function processCommand(text){
+  const l=text.toLowerCase().trim();let r='';
+  addThought('Input received: "'+text+'"','parse');
+  setTimeout(()=>addThought('Tokenizing input — '+text.split(/\s+/).length+' tokens, scanning intent patterns...','analysis'),120);
+  if(/^(hello|hi|hey|good\s)/i.test(l)){r='Good evening, sir. All systems are operational. How may I assist you?';setTimeout(()=>addThought('Intent matched: GREETING — social protocol engaged','decision'),250);}
+  else if(/status|report|systems/i.test(l)){r='All systems nominal. Neural core at full capacity. Voice link stable.';setTimeout(()=>addThought('Intent matched: STATUS_QUERY — pulling subsystem diagnostics','decision'),250);}
+  else if(/time|clock/i.test(l)){r='The current time is '+new Date().toLocaleTimeString()+'.';setTimeout(()=>addThought('Intent matched: TIME_QUERY — reading system clock','decision'),250);}
+  else if(/who are you|your name|identify/i.test(l)){r='I am J.A.R.V.I.S., Mark 49. At your service, sir.';setTimeout(()=>addThought('Intent matched: IDENTITY_QUERY — returning designation','decision'),250);}
+  else if(/shape|morph|transform/i.test(l)){
+    const next=(currentShapeIdx+1)%SHAPES.length;morphToShape(next);
+    r='Morphing core to '+SHAPES[next].name+' configuration.';
+    setTimeout(()=>addThought('Intent matched: SHAPE_MORPH — target geometry: '+SHAPES[next].name,'decision'),250);
+  }
+  else if(/color|theme|scheme/i.test(l)){
+    const schemes=Object.keys(COLOR_SCHEMES);const next=schemes[(schemes.indexOf(activeScheme)+1)%schemes.length];
+    activeScheme=next;const cs=COLOR_SCHEMES[next];userCfg.coreColorOverride=cs.core;userCfg.accentColorOverride=cs.accent;
+    document.querySelectorAll('.s-scheme').forEach(d=>d.classList.toggle('active',d.dataset.scheme===next));
+    r='Switching to '+next+' color profile.';
+    setTimeout(()=>addThought('Intent matched: THEME_SWITCH — applying scheme: '+next,'decision'),250);
+  }
+  else if(/settings|config/i.test(l)){toggleSettings();r='Settings panel toggled.';setTimeout(()=>addThought('Intent matched: SETTINGS_TOGGLE','decision'),250);}
+  else if(/shut.*down|stop|standby/i.test(l)){r='Entering standby. Goodnight, sir.';setTimeout(()=>{addThought('Intent matched: SHUTDOWN — entering standby','decision');transitionState('standby');},2500);}
+  else if(/\bsleep\b|نوم|rest|نام/i.test(l)){r='Entering sleep mode. Low-power standby active.';setTimeout(()=>{addThought('Intent matched: SLEEP — dimming systems','decision');transitionState('sleeping');},1500);}
+  else if(/wake\s*up|استيقظ|صحو/i.test(l)){r='Good morning, sir. All systems resuming.';setTimeout(()=>{addThought('Intent matched: WAKE — restoring full power','decision');transitionState('standby');},500);}
+  else if(/introspect|self.?think|تفكير ذاتي|فكر بنفسك/i.test(l)){r='Entering internal reasoning mode. Processing deep thoughts.';setTimeout(()=>{addThought('Intent matched: INTROSPECT — engaging self-reasoning loop','decision');transitionState('introspect');},1000);}
+  else if(/show.*(hud|panels|interface|display)/i.test(l)){document.body.classList.remove('hud-hidden');document.getElementById('sShowHud').checked=true;r='Activating heads-up display.';setTimeout(()=>addThought('Intent matched: SHOW_HUD — revealing all panels','decision'),250);}
+  else if(/hide.*(hud|panels|interface|display)/i.test(l)){document.body.classList.add('hud-hidden');document.getElementById('sShowHud').checked=false;r='Deactivating heads-up display.';setTimeout(()=>addThought('Intent matched: HIDE_HUD — concealing panels','decision'),250);}
+  else if(/capabilities|help/i.test(l)){r='I can morph shapes, switch color themes, show or hide HUD, respond to voice, and manage system parameters. Try "morph", "color", "show hud", or "settings".';setTimeout(()=>addThought('Intent matched: HELP_QUERY — listing capabilities','decision'),250);}
+  else if(/thank/i.test(l)){r='You are most welcome, sir.';setTimeout(()=>addThought('Intent matched: GRATITUDE — acknowledging','decision'),250);}
+  else{r='Understood. Processing: "'+text+'"';setTimeout(()=>addThought('No direct intent match — forwarding to general processing','reasoning'),250);}
+  setTimeout(()=>addThought('Response formulated — routing to speech synthesis','reasoning'),400);
+  speak(r);
+}
+
+function speak(text){
+  transitionState('speaking');document.getElementById('chatStatus').textContent='Speaking...';
+  addThought('Voice synthesis initiated — '+text.split(/\s+/).length+' words','reasoning');
+  const synth=window.speechSynthesis,utter=new SpeechSynthesisUtterance(text);
+  const voices=synth.getVoices();
+  const pref=voices.find(v=>v.name.includes('Daniel')||v.name.includes('Google UK English Male')||v.name.includes('Alex'));
+  if(pref)utter.voice=pref;utter.rate=userCfg.voiceRate;utter.pitch=userCfg.voicePitch;
+  utter.onstart=()=>{addMessage('jarvis',text,false);addThought('Audio stream active — delivering response','analysis');};
+  utter.onend=()=>{transitionState(isVoiceActive?'listening':'standby');document.getElementById('chatStatus').textContent=isVoiceActive?'Listening...':'Awaiting Input';addThought('Response delivered. Returning to '+(isVoiceActive?'listening':'standby'),'decision');document.getElementById('thinkStatus').textContent='Idle';};
+  synth.speak(utter);
+}
+
+window.sendTextCommand=function(){
+  const input=document.getElementById('chatInput'),text=input.value.trim();if(!text)return;
+  input.value='';addMessage('user',text,false);transitionState('processing');
+  document.getElementById('chatStatus').textContent='Processing...';setTimeout(()=>processCommand(text),600);
+};
+document.getElementById('chatInput').addEventListener('keydown',e=>{if(e.key==='Enter')window.sendTextCommand();});
+
+// Thinking panel logic
+function addThought(text,type='reasoning'){
+  const c=document.getElementById('thinkMessages');
+  const div=document.createElement('div');
+  div.className='think-msg'+(type==='analysis'?' analysis':type==='decision'?' decision':'');
+  const tagMap={reasoning:'REASONING',analysis:'ANALYSIS',decision:'DECISION',parse:'PARSING',recall:'RECALL'};
+  div.innerHTML=`<div class="think-tag">${tagMap[type]||'PROCESS'}</div>${text}`;
+  c.appendChild(div);c.scrollTop=c.scrollHeight;
+  while(c.children.length>40)c.removeChild(c.firstChild);
+  document.getElementById('thinkStatus').textContent=tagMap[type]||'Active';
+}
+
+let interimEl=null;
+function addMessage(who,text,isInterim){
+  const c=document.getElementById('chatMessages');
+  if(isInterim){if(!interimEl){interimEl=document.createElement('div');interimEl.className='msg user';interimEl.innerHTML='<div class="sender">YOU</div><span class="interim-text"></span>';c.appendChild(interimEl);}interimEl.querySelector('.interim-text').textContent=text;c.scrollTop=c.scrollHeight;return;}
+  if(interimEl){interimEl.remove();interimEl=null;}
+  const div=document.createElement('div');div.className='msg '+who;
+  div.innerHTML=`<div class="sender">${who==='user'?'YOU':'JARVIS'}</div>${text}<div class="timestamp">${new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}</div>`;
+  c.appendChild(div);c.scrollTop=c.scrollHeight;while(c.children.length>50)c.removeChild(c.firstChild);
+}
+
+// ════════════════════════════════════════════════════════
+//  STATE MACHINE
+// ════════════════════════════════════════════════════════
+window.transitionState=transitionState;
+function renderStatePill(state){
+  const s=STATES[state]; if(!s)return;
+  const bi=STATE_I18N[state]||{ar:'',en:s.label};
+  const lbl=document.getElementById('stateLabel');
+  const det=document.getElementById('stateDetail');
+  const dot=document.getElementById('statePillDot');
+  if(lbl){ lbl.textContent=(bi.en||s.label).toUpperCase(); lbl.style.color=s.hex; }
+  if(det){ det.textContent=bi.ar||s.detail; det.style.color=s.hex; det.style.opacity='0.85'; }
+  if(dot){ dot.style.background=s.hex; dot.style.boxShadow='0 0 12px '+s.hex; }
+}
+function transitionState(state){
+  if(currentState===state)return;
+  if(!STATES[state])return;          // ignore unknown states
+  currentState=state;const s=STATES[state];
+  tp={core:[...s.core],accent:[...s.accent],ring:[...s.ring],speed:s.speed,noise:s.noise,bloom:s.bloom};
+  document.getElementById('logoDot').className='logo-dot '+(STATE_CSS[state]||'standby');
+  renderStatePill(state);
+  document.querySelectorAll('.state-btn').forEach(b=>b.classList.remove('active'));
+  // Highlight the nearest manual button (new backend states alias onto existing ones).
+  const BTN_ALIAS={standby:'standby',idle:'sleeping',awaiting:'listening',listening:'listening',
+    thinking:'processing',processing:'processing',speaking:'speaking',sleeping:'sleeping',introspect:'introspect'};
+  const idx=['standby','listening','processing','speaking','sleeping','introspect'].indexOf(BTN_ALIAS[state]||state);
+  const btns=document.querySelectorAll('.state-btn');
+  if(idx>=0&&btns[idx])btns[idx].classList.add('active');
+}
+window.setManualState=function(s){
+  transitionState(s);
+  if(s==='speaking')speak('Manual override. Speaking mode activated.');
+  else if(s==='sleeping')addThought('Entering low-power standby mode...','recall');
+  else if(s==='introspect')addThought('Initiating internal reasoning cycle...','reasoning');
+};
+
+// ════════════════════════════════════════════════════════
+//  ANIMATION LOOP
+// ════════════════════════════════════════════════════════
+/* JARVIS: expose REAL orb handles for the ORB settings section (added by
+   Claude) — camera, scene, the dot-sphere cloud, orb particle material, core
+   light. This is what makes the talking orb genuinely adjustable. */
+window.jvOrb={userCfg,camera,scene,renderer,dotSphere,orbMat,coreLight};
+function animate(){
+  requestAnimationFrame(animate);
+  const t=clock.getElapsedTime();
+
+  // FPS
+  frameCount++;
+  if(t-lastFPSTime>=1){currentFPS=frameCount;document.getElementById('fps').textContent=frameCount+' FPS';document.getElementById('fpsVal').textContent=frameCount;frameCount=0;lastFPSTime=t;}
+
+  // Audio
+  if(analyser&&dataArray){
+    analyser.getByteFrequencyData(dataArray);
+    let sum=0;for(let i=0;i<dataArray.length;i++)sum+=dataArray[i];
+    voiceLevel=(sum/dataArray.length/255)*userCfg.sensitivity;
+    const dB=voiceLevel>0?(20*Math.log10(voiceLevel)).toFixed(1):'-∞';
+    document.getElementById('audioDisplay').textContent=dB+' dB';
+    const bars=document.querySelectorAll('.hud-mini-bar'),step=Math.floor(dataArray.length/bars.length);
+    bars.forEach((bar,i)=>{const val=dataArray[i*step]/255;bar.style.height=(2+val*18)+'px';bar.style.background=`rgba(74,239,255,${0.2+val*0.5})`;});
+  }else{
+    voiceLevel=0;   // no local analyser this frame — start from silence
+    document.querySelectorAll('.hud-mini-bar').forEach((bar,i)=>{bar.style.height=(2+((Math.sin(t*1.5+i*0.4)*0.3+0.3))*10)+'px';});
+  }
+  // ══ REAL VOICE REACTIVITY (no synthetic fake) ═══════════════════════
+  // JARVIS's ACTUAL Gemini voice level arrives over WS as {type:level,v} and is
+  // stashed in window.__jvLevel (0 when idle). The USER's mic level (browser 🎤)
+  // lands in window.__jvUserLevel. The orb pulses with whichever is louder.
+  const backendLvl=+window.__jvLevel||0;   // JARVIS speaking (real waveform)
+  const userLvl=+window.__jvUserLevel||0;  // user talking into browser mic
+  voiceLevel=Math.max(voiceLevel,backendLvl,userLvl);
+  // Gentle idle BREATH only when everything is truly silent — so an unheard orb
+  // still feels alive. AWAITING breathes a touch more; SLEEPING/IDLE barely.
+  if(voiceLevel<0.02){
+    const breath=Math.sin(t*0.85)*0.5+0.5;
+    const amt=(currentState==='sleeping'||currentState==='idle')?0.014
+            :(currentState==='awaiting')?0.06:0.04;
+    voiceLevel=Math.max(voiceLevel,breath*amt);
+  }
+  smoothLevel+=(voiceLevel-smoothLevel)*0.18;
+  // Drive the always-visible pill equalizer from the real smoothed level.
+  const _eq=document.getElementById('pillEq');
+  if(_eq){ const bs=_eq.children,base=[0.45,0.75,1.0,0.7,0.4];
+    for(let i=0;i<bs.length;i++){
+      const h=2+smoothLevel*13*base[i]*(0.7+Math.sin(t*9+i*1.3)*0.3);
+      bs[i].style.height=Math.max(2,h).toFixed(1)+'px';
+      bs[i].style.opacity=(0.45+smoothLevel*0.55).toFixed(2);
+    }
+    _eq.style.color=STATES[currentState].hex;
+  }
+
+  // Smooth params with user overrides
+  const lr=0.035;
+  for(let i=0;i<3;i++){
+    const coreTarget=userCfg.coreColorOverride?userCfg.coreColorOverride[i]:tp.core[i];
+    const accTarget=userCfg.accentColorOverride?userCfg.accentColorOverride[i]:tp.accent[i];
+    cp.core[i]+=(coreTarget-cp.core[i])*lr;
+    cp.accent[i]+=(accTarget-cp.accent[i])*lr;
+    cp.ring[i]+=(tp.ring[i]-cp.ring[i])*lr;
+  }
+  const finalSpeed=userCfg.speedOverride!==null?userCfg.speedOverride:tp.speed;
+  const finalNoise=userCfg.noiseOverride!==null?userCfg.noiseOverride:tp.noise;
+  const finalBloom=userCfg.bloomOverride!==null?userCfg.bloomOverride:tp.bloom;
+  cp.speed+=(finalSpeed-cp.speed)*lr;
+  cp.noise+=(finalNoise-cp.noise)*lr;
+  cp.bloom+=(finalBloom-cp.bloom)*lr;
+
+  // Mouse lerp (enhanced)
+  mouse.x+=(mouse.tx-mouse.x)*0.05;
+  mouse.y+=(mouse.ty-mouse.y)*0.05;
+  mouse.rawX+=(((mouse.tx+1)/2)-mouse.rawX)*0.05;
+  mouse.rawY+=(((-mouse.ty+1)/2)-mouse.rawY)*0.05;
+
+  // Mouse glow layer
+  const mg=document.getElementById('mouseGlow');
+  mg.style.background=`radial-gradient(circle 350px at ${mouse.rawX*100}% ${mouse.rawY*100}%, ${userCfg.glowColor}55, transparent 70%)`;
+  mg.style.opacity=userCfg.mouseGlow;
+
+  const coreCol=new THREE.Color(cp.core[0],cp.core[1],cp.core[2]);
+  const accCol=new THREE.Color(cp.accent[0],cp.accent[1],cp.accent[2]);
+  const ringCol=new THREE.Color(cp.ring[0],cp.ring[1],cp.ring[2]);
+
+  coreLight.color.copy(coreCol);coreLight.intensity=0.25+smoothLevel*0.35;
+  bloomPass.strength=cp.bloom+smoothLevel*0.03;
+
+  // Morph
+  updateMorph(t);
+
+  // Dot sphere
+  const du=dotMat.uniforms;
+  du.uTime.value=t;du.uNoise.value=cp.noise;du.uSpeed.value=cp.speed;
+  du.uCore.value.set(cp.core[0],cp.core[1],cp.core[2]);
+  du.uMouse.value.set(mouse.x,mouse.y);du.uAudio.value=smoothLevel;
+  du.uMouseReact.value=userCfg.mouseReact;du.uDotSize.value=userCfg.dotSize;
+  // Per-state motion: THINKING swirls fast, AWAITING drifts calm, SLEEPING near-still.
+  const swirl=(currentState==='thinking'||currentState==='processing')?2.6
+            :(currentState==='awaiting')?0.6
+            :(currentState==='sleeping'||currentState==='idle')?0.3:1.0;
+  dotSphere.rotation.y=t*0.04*swirl;dotSphere.rotation.x=Math.sin(t*0.06)*0.06;
+
+  shellWire.rotation.copy(dotSphere.rotation);shellWire.material.color.copy(coreCol);
+  innerWire.rotation.y=-t*0.15*swirl;innerWire.rotation.x=t*0.1*swirl;
+  innerWire.material.color.copy(coreCol);innerWire.material.opacity=0.1+smoothLevel*0.15;
+  innerSolid.material.color.copy(coreCol);innerSolid.material.emissive.copy(coreCol);
+  innerSolid.material.emissiveIntensity=0.12+smoothLevel*0.2;
+  innerSolid.scale.setScalar(1+smoothLevel*1.2+Math.sin(t*2.5+smoothLevel*8)*0.12);
+
+  // Orbitals
+  const oPos=orbGeo.attributes.position.array;
+  for(let i=0;i<ORB_COUNT;i++){
+    orbTheta[i]+=orbSpd[i]*(0.01+smoothLevel*0.03);
+    const r=orbRad[i]+smoothLevel*0.5;
+    oPos[i*3]=r*Math.sin(orbPhi[i])*Math.cos(orbTheta[i]);
+    oPos[i*3+1]=r*Math.cos(orbPhi[i]);
+    oPos[i*3+2]=r*Math.sin(orbPhi[i])*Math.sin(orbTheta[i]);
+  }
+  orbGeo.attributes.position.needsUpdate=true;
+  orbMat.color.copy(coreCol);orbMat.opacity=0.55+smoothLevel*0.3;
+
+  // Rings
+  ringsGroup.children.forEach(child=>{
+    if(child.userData.speed)child.rotation.z+=child.userData.speed*child.userData.dir*(1+smoothLevel*3);
+    if(child.material.color)child.material.color.copy(ringCol);
+  });
+
+  // Rippling plasma ring — swells & brightens with JARVIS's real voice level
+  {
+    const pa=plasmaGeo.attributes.position.array,pb=plasmaGeo2.attributes.position.array;
+    for(let i=0;i<=PLASMA_SEG;i++){
+      const a=(i/PLASMA_SEG)*Math.PI*2;
+      const rip=Math.sin(a*3+t*1.05)*0.05+Math.sin(a*7-t*1.7)*0.03+Math.sin(a*13+t*0.6)*0.015
+               +smoothLevel*Math.sin(a*5+t*3.0)*0.5;
+      const r=PLASMA_BASE+rip+smoothLevel*0.55;
+      pa[i*3]=Math.cos(a)*r;pa[i*3+1]=Math.sin(a)*r;pa[i*3+2]=0;
+      const r2=PLASMA_BASE+0.35+rip*0.6+smoothLevel*0.7;
+      pb[i*3]=Math.cos(a)*r2;pb[i*3+1]=Math.sin(a)*r2;pb[i*3+2]=0;
+    }
+    plasmaGeo.attributes.position.needsUpdate=true;
+    plasmaGeo2.attributes.position.needsUpdate=true;
+    plasmaMat.color.copy(accCol);plasmaMat2.color.copy(accCol);
+    plasmaMat.opacity=0.22+smoothLevel*0.55+Math.sin(t*1.3)*0.04;
+    plasmaMat2.opacity=0.07+smoothLevel*0.25;
+    plasmaRing.rotation.z=t*0.05;plasmaRing2.rotation.z=-t*0.03;
+  }
+
+  // Rays
+  rayGroup.children.forEach(line=>{
+    const pulse=Math.sin(t*2.5+line.userData.angle*4)*0.5+0.5;
+    line.material.opacity=line.userData.baseOp*(0.5+pulse*0.5+smoothLevel*3);
+    line.material.color.copy(accCol);
+  });
+  rayGroup.rotation.z=t*0.003;
+
+  // Terrain & debris
+  terrainMat.uniforms.uTime.value=t;terrainMat.uniforms.uColor.value.set(cp.accent[0],cp.accent[1],cp.accent[2]);
+  debrisMat.uniforms.uTime.value=t;debrisMat.uniforms.uColor.value.set(cp.accent[0],cp.accent[1],cp.accent[2]);
+
+  // Topo
+  topoGroup.children.forEach((line,c)=>{
+    const pa=line.geometry.attributes.position.array,seg=pa.length/3-1;
+    for(let i=0;i<=seg;i++){
+      const a=(i/seg)*Math.PI*2,r=8+c*1.8+Math.sin(a*3+c+t*0.08)*0.9+Math.sin(a*7-c*0.5+t*0.12)*0.5+Math.sin(a*13+t*0.04)*0.25+smoothLevel*1.5;
+      pa[i*3]=Math.cos(a)*r;pa[i*3+1]=Math.sin(a)*r;
+    }
+    line.geometry.attributes.position.needsUpdate=true;line.material.color.copy(accCol);
+  });
+
+  // HUD
+  const speedPct=Math.floor(cp.speed/2*100),noisePct=Math.floor(cp.noise/0.5*100);
+  const bloomPct=Math.floor(cp.bloom/1.5*100),audioPct=Math.floor(smoothLevel*100);
+  document.getElementById('bar01a').style.width=speedPct+'%';document.getElementById('pct01a').textContent=speedPct+'%';
+  document.getElementById('bar01b').style.width=noisePct+'%';document.getElementById('pct01b').textContent=noisePct+'%';
+  document.getElementById('bar01c').style.width=bloomPct+'%';document.getElementById('pct01c').textContent=bloomPct+'%';
+  document.getElementById('bar01d').style.width=audioPct+'%';document.getElementById('pct01d').textContent=audioPct+'%';
+  const hex=STATES[currentState].hex;
+  ['bar01a','bar01b','bar01c','bar01d','loadBar'].forEach(id=>{document.getElementById(id).style.background=hex;});
+  document.getElementById('freqDisplay').textContent=(cp.speed*12+smoothLevel*60).toFixed(2)+' Hz';
+  const load=Math.min(99,Math.floor(12+cp.speed*30+smoothLevel*40));
+  document.getElementById('loadDisplay').textContent=load+'%';document.getElementById('loadBar').style.width=load+'%';
+  document.getElementById('neuralParams').innerHTML=`m_fNeuralDepth(${(cp.noise*100).toFixed(1)});<br>m_uThreadCount(${4+Math.floor(smoothLevel*8)});<br>m_fInferenceLatency(${(2+smoothLevel*15).toFixed(1)});`;
+  document.getElementById('expVal').textContent=userCfg.exposure.toFixed(2);
+  document.getElementById('expParams').innerHTML=`m_uRings(6);<br>m_fContours(5);<br>m_fGamma(1.0);`;
+
+  // Sectors
+  const circumf=75.4;
+  const coreH=85+Math.sin(t*0.3)*10,voiceH=isVoiceActive?90:45,renderH=currentFPS>50?95:currentFPS>30?70:40,neuralH=Math.min(99,load+10);
+  [{id:'sec01',pct:'secPct01',val:coreH},{id:'sec02',pct:'secPct02',val:voiceH},{id:'sec03',pct:'secPct03',val:renderH},{id:'sec04',pct:'secPct04',val:neuralH}].forEach(s=>{
+    const v=Math.floor(s.val);document.getElementById(s.id).setAttribute('stroke-dashoffset',circumf*(1-v/100));document.getElementById(s.pct).textContent=v+'%';
+  });
+
+  // Background shader uniforms
+  bgShaderMat.uniforms.t.value=t;
+  bgShaderMat.uniforms.mouse.value.set(mouse.rawX,1.0-mouse.rawY);
+  bgShaderMat.uniforms.uCore.value.set(cp.core[0],cp.core[1],cp.core[2]);
+  bgShaderMat.uniforms.uAccent.value.set(cp.accent[0],cp.accent[1],cp.accent[2]);
+  bgShaderMat.uniforms.uIntensity.value=userCfg.mouseReact;
+  bgShaderMat.uniforms.uBgIntensity.value=userCfg.bgIntensity;
+
+  // Camera with enhanced mouse reaction
+  camera.position.x=mouse.x*1.2*userCfg.mouseReact/0.3+Math.sin(t*0.025)*0.3;
+  camera.position.y=mouse.y*0.8*userCfg.mouseReact/0.3+Math.cos(t*0.03)*0.15;
+  camera.lookAt(0,0,0);
+
+  // Render background shader to texture, use as scene background
+  renderer.setRenderTarget(bgRT);
+  renderer.render(bgScene,bgCamera);
+  renderer.setRenderTarget(null);
+  scene.background=bgRT.texture;
+  composer.render();
+}
+
+// ════════════════════════════════════════════════════════
+//  EVENTS
+// ════════════════════════════════════════════════════════
+addEventListener('resize',()=>{
+  camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight);composer.setSize(innerWidth,innerHeight);
+  bgShaderMat.uniforms.r.value.set(innerWidth,innerHeight);
+  bgRT.setSize(innerWidth,innerHeight);
+});
+addEventListener('mousemove',e=>{
+  mouse.tx=(e.clientX/innerWidth-0.5)*2;
+  mouse.ty=-(e.clientY/innerHeight-0.5)*2;
+});
+addEventListener('touchmove',e=>{
+  if(e.touches.length>0){
+    mouse.tx=(e.touches[0].clientX/innerWidth-0.5)*2;
+    mouse.ty=-(e.touches[0].clientY/innerHeight-0.5)*2;
+  }
+},{passive:true});
+
+function updateClock(){
+  const now=new Date();
+  document.getElementById('timeDisplay').textContent=now.toTimeString().split(' ')[0];
+  document.getElementById('dateDisplay').textContent=now.toLocaleDateString('en-US',{weekday:'long',year:'numeric',month:'short',day:'numeric'});
+  setTimeout(updateClock,1000);
+}
+document.getElementById('initTime').textContent=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+if(window.speechSynthesis)speechSynthesis.onvoiceschanged=()=>speechSynthesis.getVoices();
+updateClock();animate();
+</script>
+
+<script>
+/* ── JARVIS BACKEND CONNECTION (added by Claude — wires this dashboard to the
+   real JARVIS engine: chat → /api/command, replies+state → /ws, JARVIS's real
+   internal monologue → the thinking panel). Robust: does not depend on the
+   page's private functions; renders into its own .msg / .think-msg classes. ── */
+(function(){
+  const TOKEN="__TOKEN__";
+  // Backend now emits STANDBY / IDLE / AWAITING_INPUT / LISTENING / THINKING /
+  // SPEAKING / SLEEPING — map each to a distinct orb state.
+  const SMAP={standby:"standby",idle:"idle",awaiting_input:"awaiting",awaiting:"awaiting",
+    "awaiting input":"awaiting",listening:"listening",thinking:"thinking",processing:"thinking",
+    speaking:"speaking",sleeping:"sleeping",active:"listening"};
+  const esc=s=>String(s==null?"":s).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+  function T(s){ try{ s=(s||"").toLowerCase(); if(window.transitionState && SMAP[s]) window.transitionState(SMAP[s]); }catch(_){}}
+  function say(t){ /* frontend voice disabled — Gemini voice only */ }
+  function chatMsg(who,text){ const c=document.getElementById('chatMessages'); if(!c)return;
+    const d=document.createElement('div'); d.className='msg '+who;
+    d.innerHTML='<div class="sender">'+(who==='user'?'YOU':'JARVIS')+'</div>'+esc(text)+
+      '<div class="timestamp">'+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})+'</div>';
+    c.appendChild(d); c.scrollTop=c.scrollHeight; while(c.children.length>60)c.removeChild(c.firstChild); }
+  function thinkMsg(text,type){ const c=document.getElementById('thinkMessages'); if(!c)return;
+    const d=document.createElement('div'); d.className='think-msg'+(type==='analysis'?' analysis':type==='decision'?' decision':'');
+    d.innerHTML='<div class="think-tag">'+String(type||'PROCESS').toUpperCase()+'</div>'+esc(text);
+    c.appendChild(d); c.scrollTop=c.scrollHeight; while(c.children.length>50)c.removeChild(c.firstChild); }
+  async function jarvisSend(text){
+    try{ await fetch("/api/command",{method:"POST",
+      headers:{"Authorization":"Bearer "+TOKEN,"Content-Type":"application/json"},
+      body:JSON.stringify({text})}); }
+    catch(e){ chatMsg('jarvis','(offline — could not reach JARVIS core)'); }
+  }
+  // Route real queries to JARVIS; keep the page's local visual commands (morph/colour/settings).
+  // ORDER FIX: the page's own sendTextCommand is defined in the deferred
+  // <script type=module>, which runs AFTER this classic script. If we wrap now,
+  // the module re-clobbers our wrapper and every typed message goes to the demo
+  // handler, never to /api/command. So install on 'load' (after the module),
+  // capturing the module's version as _origSend for visual commands.
+  const VISUAL=/shape|morph|transform|colou?r|theme|scheme|settings|config|show.*(hud|panel|interface|display)|hide/i;
+  function _installSend(){
+    const _origSend = window.sendTextCommand;
+    window.sendTextCommand=function(){
+      const input=document.getElementById('chatInput'); if(!input) return;
+      const text=input.value.trim(); if(!text) return;
+      if(VISUAL.test(text)){ if(_origSend && _origSend!==window.sendTextCommand){ _origSend(); return; } }
+      input.value=''; chatMsg('user',text); T('processing');
+      thinkMsg('Routing to JARVIS core: "'+text+'"','analysis'); jarvisSend(text);
+    };
+  }
+  if(document.readyState==='complete') _installSend();
+  else window.addEventListener('load',_installSend);
+  // Live link: JARVIS's real replies + state + fullscreen.
+  let ws, tries=0;
+  function connect(){
+    try{
+      const proto=location.protocol==="https:"?"wss":"ws";
+      ws=new WebSocket(proto+"://"+location.host+"/ws?token="+encodeURIComponent(TOKEN));
+      ws.onopen=()=>{ tries=0; };
+      ws.onclose=()=>{ if(tries++<8) setTimeout(connect,Math.min(8000,1000*tries)); };
+      ws.onmessage=ev=>{ let m; try{ m=JSON.parse(ev.data); }catch(_){ return; }
+        if(m.type==="state"&&m.value) T(m.value);
+        else if(m.type==="status"&&m.state) T(m.state);
+        else if(m.type==="fullscreen"){ try{ const d=document; if(!d.fullscreenElement && d.documentElement.requestFullscreen) d.documentElement.requestFullscreen(); }catch(_){}}
+        // JARVIS can now LEAVE fullscreen on command too (مغادرة ملء الشاشة).
+        else if(m.type==="exit_fullscreen"){ try{ const d=document; if(d.fullscreenElement && d.exitFullscreen) d.exitFullscreen(); }catch(_){}}
+        else if(m.type==="level"){ window.__jvLevel=+m.v||0; }
+        else if(m.type==="log"&&m.text){
+          if(m.speaker==="user"){ chatMsg('user',m.text); }
+          else if(m.speaker==="jarvis"){ chatMsg('jarvis',m.text); say(m.text); T('speaking'); }
+          else if(m.speaker==="system"){ thinkMsg(m.text,'reasoning'); }
+        }
+      };
+    }catch(_){ if(tries++<8) setTimeout(connect,2000); }
+  }
+  connect();
+  // JARVIS's REAL internal monologue → thinking panel (system talking to itself).
+  let seen=new Set();
+  async function think(){
+    try{ const d=await (await fetch("/selftalk-data",{cache:"no-store"})).json();
+      (d.monologue||[]).slice(-8).forEach(x=>{ const k=(x.t||"")+x.text; if(seen.has(k))return; seen.add(k);
+        thinkMsg('['+x.kind+'] ('+x.src+') '+x.text, (x.kind==='error'||x.kind==='failure')?'analysis':'reasoning'); });
+      if(seen.size>400) seen=new Set();
+    }catch(_){}
+  }
+  think(); setInterval(think,4000);
+  // ── VIEWS dock (added by Claude): every JARVIS interface one tap away —
+  // second brain, mind, vault, terminals, old faces, phone remote, upload.
+  // In the APP window it navigates in place; in a browser it opens a new tab.
+  try{
+    const inApp=/QtWebEngine/i.test(navigator.userAgent);
+    const dock=document.createElement('div');
+    dock.id='jarvisViewsDock';
+    dock.style.cssText='position:fixed;left:14px;top:50%;transform:translateY(-50%);z-index:99998;display:flex;flex-direction:column;gap:6px;font:600 10px/1.5 monospace;letter-spacing:.14em';
+    const mk=(txt,fn,title)=>{const b=document.createElement('button');b.textContent=txt;b.title=title||txt;
+      b.style.cssText='all:unset;cursor:pointer;color:#7dd3fc;background:rgba(2,10,20,.72);border:1px solid rgba(125,211,252,.3);border-radius:8px;padding:5px 10px;text-align:center;backdrop-filter:blur(6px)';
+      b.onmouseenter=()=>b.style.borderColor='rgba(125,211,252,.8)';
+      b.onmouseleave=()=>b.style.borderColor='rgba(125,211,252,.3)';
+      b.onclick=fn; dock.appendChild(b); return b;};
+    const go=p=>()=>{ if(inApp) location.href=p; else window.open(p,'_blank'); };
+    mk('🎛️ HUB',go('/hub'),'Command Hub — all chat, thinking, Claude, skills, failures in one organized screen');
+    mk('💬 ANSWER',go('/answer'),'Fullscreen JARVIS answer — the result of your ask, big');
+    mk('🧠 LIVE',go('/live'),'Live thinking + JARVIS⇄Claude self-heal');
+    mk('2-BRAIN',go('/network?fs=1'),'Second brain — neural network of the real code');
+    mk('MIND',go('/mind'),'Internal monologue');
+    mk('VAULT',go('/vault'),'Capability vault');
+    mk('TERMINALS',go('/terminals'),'Terminal board (500 sessions)');
+    mk('CORE',go('/core'),'Obsidian orb face');
+    mk('MESH',go('/mesh'),'Mesh face');
+    mk('GRAPH',go('/graph'),'Knowledge graph');
+    mk('REMOTE',go('/'),'Phone remote control + QR + files');
+    mk('📡 SHARE',()=>{window.open('/share','_blank');},'Share JARVIS to another device — QR + code 669033 · شارك الشاشة');
+    // TOGGLE: enter when windowed, exit when fullscreen. Label tracks the real
+    // state via the fullscreenchange listener installed further down.
+    mk('⛶',()=>{try{const de=document.documentElement;document.fullscreenElement?document.exitFullscreen():de.requestFullscreen();}catch(_){}},'Fullscreen on/off · ملء الشاشة').id='jvFsBtn';
+    // 🛑 STOP = the native INTERRUPT [ESC]; 🔇 = the native F4 mute toggle.
+    mk('🛑 STOP',async()=>{ try{ await fetch('/api/interrupt',{method:'POST',headers:{'Authorization':'Bearer '+TOKEN}});
+      thinkMsg('Interrupt sent — JARVIS stops talking and listens.','decision'); }catch(e){ thinkMsg('interrupt failed: '+e,'analysis'); } },'Stop JARVIS mid-speech (like ESC in the app)');
+    let _mutedUi=false;
+    const muteBtn=mk('🔇 MUTE',async()=>{ try{ const r=await fetch('/api/mute',{method:'POST',headers:{'Authorization':'Bearer '+TOKEN}});
+      if((await r.json().catch(()=>({}))).ok){ _mutedUi=!_mutedUi; muteBtn.style.color=_mutedUi?'#f87171':'#7dd3fc';
+        muteBtn.textContent=_mutedUi?'🔊 UNMUTE':'🔇 MUTE'; thinkMsg(_mutedUi?'Muted.':'Unmuted.','decision'); } }catch(_){} },'Mute/unmute JARVIS (like F4 in the app)');
+    // ── File upload: 📎 button AND full-window drag-&-drop (the native drop
+    // zone lives inside the page now — no feature lost).
+    async function uploadFile(f){
+      if(!f) return;
+      chatMsg('user','📎 uploading: '+f.name);
+      try{ const fd=new FormData(); fd.append('file',f);
+        const r=await fetch('/api/upload',{method:'POST',headers:{'Authorization':'Bearer '+TOKEN},body:fd});
+        const j=await r.json().catch(()=>null);
+        chatMsg('jarvis', j&&j.ok ? ('📎 received '+j.name+' — saved to JARVIS Uploads.') : ('upload failed: '+((j&&j.error)||r.status)));
+      }catch(e){ chatMsg('jarvis','upload failed: '+e); }
+    }
+    const fi=document.createElement('input'); fi.type='file'; fi.multiple=true; fi.style.display='none';
+    fi.onchange=()=>{ Array.from(fi.files||[]).forEach(uploadFile); fi.value=''; };
+    dock.appendChild(fi);
+    mk('📎',()=>fi.click(),'Send a file to JARVIS');
+    document.body.appendChild(dock);
+    const dz=document.createElement('div');
+    dz.textContent='⬆ DROP FILE FOR JARVIS';
+    dz.style.cssText='position:fixed;inset:0;z-index:99999;display:none;align-items:center;justify-content:center;font:700 22px/1 monospace;letter-spacing:.3em;color:#7dd3fc;background:rgba(2,10,20,.82);border:2px dashed rgba(125,211,252,.6);backdrop-filter:blur(4px);pointer-events:none';
+    document.body.appendChild(dz);
+    let _dragN=0;
+    window.addEventListener('dragenter',e=>{ e.preventDefault(); _dragN++; dz.style.display='flex'; });
+    window.addEventListener('dragover',e=>e.preventDefault());
+    window.addEventListener('dragleave',e=>{ if(--_dragN<=0){ _dragN=0; dz.style.display='none'; } });
+    window.addEventListener('drop',e=>{ e.preventDefault(); _dragN=0; dz.style.display='none';
+      Array.from((e.dataTransfer&&e.dataTransfer.files)||[]).forEach(uploadFile); });
+    // ── REAL system monitor (replaces the native SYS MONITOR panel).
+    const sysChip=document.createElement('div');
+    sysChip.style.cssText='position:fixed;left:14px;bottom:14px;z-index:99997;font:600 10px/1.7 monospace;letter-spacing:.12em;color:#7dd3fc;background:rgba(2,10,20,.72);border:1px solid rgba(125,211,252,.3);border-radius:8px;padding:5px 10px;backdrop-filter:blur(6px)';
+    sysChip.textContent='SYS …';
+    document.body.appendChild(sysChip);
+    async function sysTick(){
+      try{ const d=await (await fetch('/sysinfo',{cache:'no-store'})).json();
+        if(d&&d.cpu!=null){ const up=d.uptime|0,h=(up/3600)|0,m=((up%3600)/60)|0;
+          sysChip.textContent='CPU '+Math.round(d.cpu)+'%  ·  MEM '+Math.round(d.mem)+'%  ·  UP '+h+'h'+String(m).padStart(2,'0'); } }catch(_){}
+    }
+    sysTick(); setInterval(sysTick,4000);
+  }catch(_){}
+})();
+
+/* ── SETTINGS: persistence + REAL voice speed (added by Claude) ──
+   Every control now KEEPS its value across reloads (localStorage), restored
+   through the page's own handlers so the visuals apply. The voice-rate slider
+   drives JARVIS's REAL Gemini voice speed via /api/voice-config; voice pitch
+   has no Gemini equivalent so it is honestly disabled, not fake. */
+(function(){
+  const TOKEN="__TOKEN__";
+  const KEYS=['sBloom','sNoise','sSpeed','sExposure','sMouseGlow','sMouseReact',
+    'sCoreColor','sAccentColor','sGlowColor','sSensitivity','sHumanVoice',
+    'sShowHud','sShowThink','sShowChat','sShowCenterChat',
+    'sDotSize','sVoiceRate','sBgIntensity','sLang'];
+  const LS='jarvisV5Settings';
+  // Convert slider value → the real backend voice rate (0.5–2.0×). Slider is
+  // 0–500 where 100 = 1.00×; guard the low end so 0 doesn't read as 1.0.
+  const rateFromSlider=v=>{ let r=(+v||0)/100; if(r<0.5) r=0.5; if(r>2) r=2; return r; };
+  let _sendRate=()=>{};
+  function snapshot(){ if(window.__jvSkipSnap) return;   // programmatic state-color writes don't overwrite user prefs
+    const o={}; KEYS.forEach(k=>{ const el=document.getElementById(k); if(!el)return;
+      o[k]=(el.type==='checkbox')?el.checked:el.value; });
+    // The DOM color inputs may hold STATE colors (orb-follows-state); always
+    // persist the USER's own chosen colors from the trusted-input shadow.
+    try{ const uc=window.__jvUserColors||{};
+      if(uc.core) o.sCoreColor=uc.core; if(uc.accent) o.sAccentColor=uc.accent; }catch(_){}
+    try{ localStorage.setItem(LS,JSON.stringify(o)); }catch(_){}}
+  // CRITICAL ORDER FIX: the page's control handlers (.oninput/.onchange) are
+  // attached by the deferred <script type=module>, which runs AFTER every
+  // classic script. So restoring + re-wrapping MUST happen on 'load' (after the
+  // module), or the restore dispatches into handlers that don't exist yet and
+  // every setting silently reverts to the module's hard-coded defaults.
+  function install(){
+    // 1. restore saved values THROUGH the page's own handlers (so visuals apply)
+    try{
+      const o=JSON.parse(localStorage.getItem(LS)||'{}');
+      KEYS.forEach(k=>{ if(!(k in o)) return; const el=document.getElementById(k); if(!el) return;
+        try{
+          if(el.type==='checkbox'){ if(el.checked!==o[k]){ el.checked=!!o[k]; el.dispatchEvent(new Event('change')); } }
+          else { el.value=o[k]; el.dispatchEvent(new Event(el.tagName==='SELECT'?'change':'input')); }
+        }catch(_){}});
+    }catch(_){}
+    // 2. persist on every future change
+    KEYS.forEach(k=>{ const el=document.getElementById(k); if(!el)return;
+      el.addEventListener('input',snapshot); el.addEventListener('change',snapshot); });
+    // 3. Reset Defaults: clear storage, run the module's reset, then re-snapshot.
+    //    The module's reset sets values WITHOUT firing events, so snapshot after.
+    const _reset=window.resetSettings;
+    window.resetSettings=function(){ try{ localStorage.removeItem(LS); }catch(_){}
+      if(_reset)_reset(); try{ snapshot(); }catch(_){} };
+    // 4. REAL voice speed → backend (debounced), and PUSH the restored value now.
+    const vr=document.getElementById('sVoiceRate');
+    if(vr){ let t=null;
+      _sendRate=(rate)=>{ clearTimeout(t); t=setTimeout(async()=>{
+        try{ await fetch('/api/voice-config',{method:'POST',
+          headers:{'Authorization':'Bearer '+TOKEN,'Content-Type':'application/json'},
+          body:JSON.stringify({rate:rate})}); }catch(_){}}, 350); };
+      vr.addEventListener('input',()=>_sendRate(rateFromSlider(vr.value)));
+      // restored rate must reach the backend even without a user touch
+      const rr=rateFromSlider(vr.value); if(Math.abs(rr-1)>0.01) _sendRate(rr);
+    }
+    // 5. Voice pitch: Gemini's real voice has no pitch — say so, don't fake it.
+    const vp=document.getElementById('sVoicePitch');
+    if(vp){ vp.disabled=true; vp.style.opacity='.35'; vp.title='Gemini voice — pitch is fixed';
+      const val=document.getElementById('sVoicePitchVal'); if(val) val.textContent='Gemini'; }
+  }
+  if(document.readyState==='complete') install();
+  else window.addEventListener('load',install);
+})();
+</script>
+
+
+<script>
+/* ── PRESS-TO-TALK VOICE MESSAGES ──────────────────────────────────────────
+   Tap the 🎤 once to start recording, tap it again to send. The clip is held
+   in this page and nothing leaves the browser until that second tap, which is
+   the behaviour every messaging app has trained people to expect - and it is
+   why this replaced the earlier open-mic stream: an always-hot microphone
+   sends audio the user never chose to send.
+
+   The clip goes to POST /api/voice as raw s16le mono PCM at 16 kHz, which is
+   the format the realtime protocol wants, so the server re-frames it and
+   passes it through untouched rather than transcoding.
+
+   Uses the browser mic, so this works from a phone on the same network even
+   when the machine running Muharraqi has no microphone of its own.        ── */
+(function(){
+  const TOKEN="__TOKEN__";
+  const RATE=16000, MAX_SECONDS=120;
+  let ctx=null, stream=null, node=null, chunks=[], samples=0, ticker=null, sending=false;
+
+  const isRecording=()=>ctx!==null;
+  function _hint(t){const s=document.getElementById('chatStatus');if(s)s.textContent=t;}
+  function _btn(on){const b=document.getElementById('voiceBtn');if(b){b.classList.toggle('recording',on);b.classList.toggle('active',on);}}
+
+  // Resample to 16 kHz and quantise to signed 16-bit. Nearest-neighbour is
+  // enough for speech at this ratio and costs nothing on a phone.
+  function _toPcm16(f32,srcRate){
+    let s=f32;
+    if(srcRate!==RATE){const ratio=srcRate/RATE,len=Math.round(f32.length/ratio);s=new Float32Array(len);
+      for(let i=0;i<len;i++)s[i]=f32[Math.min(Math.round(i*ratio),f32.length-1)];}
+    const out=new Int16Array(s.length);
+    for(let i=0;i<s.length;i++)out[i]=Math.max(-32768,Math.min(32767,Math.round(s[i]*32768)));
+    return out;
+  }
+
+  async function startRecording(){
+    if(sending) return;
+    if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){_hint('microphone not supported here');return;}
+    let s;
+    try{ s=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true}}); }
+    catch(e){ _hint(e&&e.name==='NotAllowedError'?'Allow the microphone, then tap 🎤 again':'microphone error'); return; }
+    stream=s; chunks=[]; samples=0;
+
+    let c; try{ c=new AudioContext({sampleRate:RATE}); }catch(_){ c=new AudioContext(); }
+    if(c.state==='suspended'){ try{ await c.resume(); }catch(_){} }
+    ctx=c;
+    const rate=c.sampleRate, src=c.createMediaStreamSource(s);
+
+    // The orb reacts to YOUR voice while you record, so it is obvious the
+    // microphone is actually live rather than merely believed to be.
+    try{
+      const an=c.createAnalyser(); an.fftSize=256; src.connect(an);
+      const ab=new Float32Array(an.fftSize);
+      (function level(){ if(!isRecording()){ window.__jvUserLevel=0; return; }
+        try{ an.getFloatTimeDomainData(ab); let sum=0;
+          for(let i=0;i<ab.length;i++) sum+=ab[i]*ab[i];
+          window.__jvUserLevel=Math.min(1,Math.pow(Math.sqrt(sum/ab.length)*8,0.7));
+        }catch(_){}
+        setTimeout(level,60); })();
+    }catch(_){}
+
+    const keep=frame=>{
+      chunks.push(frame); samples+=frame.length;
+      // Stop at the ceiling by *sending* rather than discarding: silently
+      // truncating someone's message is worse than ending it for them.
+      if(samples>=RATE*MAX_SECONDS) stopAndSend();
+    };
+    const worklet="class J extends AudioWorkletProcessor{process(i){const c=i[0]&&i[0][0];if(c)this.port.postMessage(c.slice());return true;}}registerProcessor('j',J);";
+    try{
+      const url=URL.createObjectURL(new Blob([worklet],{type:'application/javascript'}));
+      await c.audioWorklet.addModule(url); URL.revokeObjectURL(url);
+      const nd=new AudioWorkletNode(c,'j');
+      nd.port.onmessage=e=>keep(_toPcm16(e.data,rate));
+      src.connect(nd); node=nd;
+    }catch(_){
+      // ScriptProcessor is deprecated but still the only fallback on older
+      // mobile browsers. It needs a destination connection to be pulled.
+      const sp=c.createScriptProcessor(4096,1,1);
+      sp.onaudioprocess=e=>keep(_toPcm16(e.inputBuffer.getChannelData(0),rate));
+      src.connect(sp); sp.connect(c.destination); node=sp;
+    }
+
+    _btn(true);
+    const startedAt=Date.now();
+    ticker=setInterval(()=>{
+      const secs=(Date.now()-startedAt)/1000;
+      _hint('● Recording '+secs.toFixed(1)+'s — tap 🎤 to send');
+    },100);
+    _hint('● Recording 0.0s — tap 🎤 to send');
+  }
+
+  function _teardown(){
+    if(ticker){clearInterval(ticker);ticker=null;}
+    try{ if(node) node.disconnect(); }catch(_){}
+    try{ if(stream) stream.getTracks().forEach(t=>t.stop()); }catch(_){}
+    try{ if(ctx) ctx.close(); }catch(_){}
+    node=stream=ctx=null; window.__jvUserLevel=0; _btn(false);
+  }
+
+  async function stopAndSend(){
+    if(!isRecording()) return;
+    const collected=chunks, total=samples;
+    chunks=[]; samples=0;
+    _teardown();
+
+    const seconds=total/RATE;
+    if(total===0){ _hint('Nothing recorded'); return; }
+    // Below this it is a mis-tap, not a message.
+    if(seconds<0.25){ _hint('Too short — hold it a moment longer'); return; }
+
+    const pcm=new Int16Array(total);
+    let offset=0;
+    for(const chunk of collected){ pcm.set(chunk,offset); offset+=chunk.length; }
+
+    sending=true;
+    _hint('Sending '+seconds.toFixed(1)+'s...');
+    try{
+      const r=await fetch('/api/voice',{
+        method:'POST',
+        headers:{'Authorization':'Bearer '+TOKEN,'Content-Type':'application/octet-stream'},
+        body:pcm.buffer
+      });
+      const body=await r.json().catch(()=>({}));
+      // Honest about delivery: the server says 503 when there is no live
+      // session, and that must not look like a message that was sent.
+      if(r.ok&&body.ok) _hint('Sent '+seconds.toFixed(1)+'s — waiting for a reply');
+      else _hint('Not sent: '+(body.error||('HTTP '+r.status)));
+    }catch(e){
+      _hint('Not sent: '+(e&&e.message?e.message:'network error'));
+    }finally{ sending=false; }
+  }
+
+  // ORDER FIX: the page's demo window.toggleVoice is set in the deferred
+  // module (which runs after this classic script), so install ours on 'load' —
+  // otherwise tapping 🎤 starts the demo recognizer instead of recording.
+  function _install(){
+    window.toggleVoice=function(){ if(isRecording()) stopAndSend(); else startRecording(); };
+    window.startVoice=startRecording;
+    window.stopVoice=function(){ if(isRecording()) stopAndSend(); };
+    // Abandon a recording rather than uploading one nobody is waiting for.
+    window.addEventListener('beforeunload',_teardown);
+  }
+  if(document.readyState==='complete') _install();
+  else window.addEventListener('load',_install);
+})();
+</script>
+
+<script>
+/* ── SCENE MASTER SETTINGS (added by Claude): fine-grained control of the orb,
+   the background, and everything behind it. Sliders scale to 1000 with
+   REALISTIC displayed values. The orb changes color with JARVIS's REAL state
+   (standby/listening/processing/speaking/sleeping — toggleable). Installed on
+   'load' so the page module can't clobber it. */
+(function(){
+  function install(){ try{
+    // 1. Existing sliders → max 1000 (page handlers divide by 100 → up to 10×,
+    //    every label stays a REAL number). Voice rate stays honest 0.5–2.0×
+    //    (that's the true backend clamp — no fake range).
+    [['sBloom',1000],['sNoise',1000],['sSpeed',1000],['sExposure',1000],
+     ['sMouseReact',1000],['sDotSize',1000],['sBgIntensity',1000]].forEach(function(p){
+      var el=document.getElementById(p[0]); if(el) el.max=p[1]; });
+    var mg=document.getElementById('sMouseGlow'); if(mg){ mg.min=-1000; mg.max=1000; }
+    var vr=document.getElementById('sVoiceRate'); if(vr){ vr.min=50; vr.max=200; vr.title='0.5×–2.0× — REAL Gemini voice speed'; }
+    // 2. SCENE section — CSS-level mastery over every canvas (orb + terrain +
+    //    stars + grid): brightness, contrast, saturation, hue, blur, vignette,
+    //    background dim, zoom. Persisted separately, applied instantly.
+    var st=document.createElement('style'); document.head.appendChild(st);
+    function mkOverlay(z){ var d=document.createElement('div');
+      d.style.cssText='position:fixed;inset:0;pointer-events:none;z-index:'+z;
+      document.body.appendChild(d); return d; }
+    var grad=mkOverlay(3), dim=mkOverlay(4), vig=mkOverlay(5),
+        tint=mkOverlay(6), grain=mkOverlay(7), scan=mkOverlay(8);
+    grain.style.backgroundImage="url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='0.55'/%3E%3C/svg%3E\")";
+    var DEF={bright:100,contrast:100,sat:100,hue:0,blur:0,vig:0,dimv:0,zoom:100,
+             rot:0,tilt:0,grain:0,scan:0,tintS:0,gradS:0,gradA:180,
+             osize:100,odist:100,ofov:50,ox:0,oy:0,opsz:100,oglow:200,oopa:650,
+             vreact:300};
+    var CDEF={tintC:'#27E0FF',gradC1:'#020a14',gradC2:'#27E0FF'};
+    var S={}; for(var k in DEF) S[k]=DEF[k];
+    var C={}; for(var kc in CDEF) C[kc]=CDEF[kc];
+    try{ var sv=JSON.parse(localStorage.getItem('jarvisV5Scene')||'{}');
+      for(var k2 in sv){ if(k2 in S){ var nv=parseFloat(sv[k2]); if(!isNaN(nv)) S[k2]=nv; }
+        else if(k2 in C && /^#[0-9a-fA-F]{6}$/.test(sv[k2])) C[k2]=sv[k2]; } }catch(_){}
+    function hexA(hex,a){ var r=parseInt(hex.slice(1,3),16),g=parseInt(hex.slice(3,5),16),b=parseInt(hex.slice(5,7),16);
+      return 'rgba('+r+','+g+','+b+','+a+')'; }
+    // REAL handles into the talking orb (exposed by the module as window.jvOrb).
+    var _OB=null;                              // base values captured once
+    function orbApply(){
+      var J=window.jvOrb; if(!J) return;
+      try{
+        if(!_OB) _OB={orbSize:J.orbMat.size, light:J.coreLight.intensity,
+                      camZ:J.camera.position.z};
+        if(J.dotSphere&&J.dotSphere.scale) J.dotSphere.scale.setScalar(S.osize/100);
+        J.camera.position.z=_OB.camZ*100/Math.max(30,S.odist);
+        J.camera.fov=Math.max(20,Math.min(100,S.ofov)); J.camera.updateProjectionMatrix();
+        J.scene.position.x=S.ox/100; J.scene.position.y=S.oy/100;
+        J.orbMat.size=_OB.orbSize*(S.opsz/100);
+        J.coreLight.intensity=S.oglow/100;
+        J.orbMat.opacity=Math.max(0,Math.min(1,S.oopa/1000));
+      }catch(_){}
+    }
+    function apply(){
+      st.textContent='canvas{filter:brightness('+(S.bright/100)+') contrast('+(S.contrast/100)+') saturate('+(S.sat/100)+') hue-rotate('+S.hue+'deg) blur('+(S.blur/50)+'px);'
+        +'transform:perspective(900px) rotateZ('+(S.rot/2.78).toFixed(1)+'deg) rotateX('+(S.tilt/33.3).toFixed(1)+'deg) scale('+(S.zoom/100)+');transform-origin:center center}';
+      vig.style.background='radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,'+(S.vig/1000)+') 100%)';
+      dim.style.background='rgba(0,0,0,'+(S.dimv/1000)+')';
+      tint.style.background=hexA(C.tintC,S.tintS/1000); tint.style.mixBlendMode='overlay';
+      grain.style.opacity=(S.grain/1000).toFixed(3);
+      scan.style.background='repeating-linear-gradient(0deg, rgba(0,0,0,'+(S.scan/1400)+') 0 1px, transparent 1px 3px)';
+      grad.style.background='linear-gradient('+S.gradA+'deg,'+hexA(C.gradC1,S.gradS/1000)+','+hexA(C.gradC2,S.gradS/1400)+')';
+      orbApply();
+      try{ var o={}; for(var kk in S)o[kk]=S[kk]; for(var kc2 in C)o[kc2]=C[kc2];
+        localStorage.setItem('jarvisV5Scene',JSON.stringify(o)); }catch(_){}
+    }
+    var RM={};  // key → [range, valspan, fmt] so presets can re-sync the UI
+    function row(label,key,min,max,fmt){
+      var d=document.createElement('div'); d.className='s-row';
+      var lab=document.createElement('span'); lab.className='s-label'; lab.textContent=label;
+      var c=document.createElement('div'); c.className='s-ctrl';
+      var r=document.createElement('input'); r.type='range'; r.className='s-range'; r.min=min; r.max=max; r.value=S[key];
+      var v=document.createElement('span'); v.className='s-val'; v.textContent=fmt(S[key]);
+      r.oninput=function(){ S[key]=+r.value; v.textContent=fmt(+r.value); apply(); };
+      RM[key]=[r,v,fmt];
+      c.appendChild(r); c.appendChild(v); d.appendChild(lab); d.appendChild(c); return d;
+    }
+    function crow(label,ckey){
+      var d=document.createElement('div'); d.className='s-row';
+      var lab=document.createElement('span'); lab.className='s-label'; lab.textContent=label;
+      var c=document.createElement('div'); c.className='s-ctrl';
+      var i=document.createElement('input'); i.type='color'; i.className='s-color'; i.value=C[ckey];
+      i.oninput=function(){ C[ckey]=i.value; apply(); };
+      RM[ckey]=[i,null,null];
+      c.appendChild(i); d.appendChild(lab); d.appendChild(c); return d;
+    }
+    function syncUI(){ for(var k in RM){ var e=RM[k][0];
+        if(k in S){ e.value=S[k]; if(RM[k][1]) RM[k][1].textContent=RM[k][2](S[k]); }
+        else if(k in C){ e.value=C[k]; } } }
+    var panel=document.getElementById('settingsPanel');
+    if(panel){
+      var sec=document.createElement('div');
+      function head(t){ var h=document.createElement('div'); h.textContent=t;
+        h.style.cssText='margin:12px 0 6px;font-family:monospace;font-size:9px;letter-spacing:2px;color:#27E0FF;opacity:.85';
+        sec.appendChild(h); }
+      head('ORB · الكرة المتكلمة');
+      sec.appendChild(row('Orb Scale','osize',20,300,function(v){return v+'%';}));
+      sec.appendChild(row('Zoom Distance','odist',30,300,function(v){return v+'%';}));
+      sec.appendChild(row('Camera FOV','ofov',20,100,function(v){return v+'°';}));
+      sec.appendChild(row('Orb X','ox',-500,500,function(v){return (v/100).toFixed(1);}));
+      sec.appendChild(row('Orb Y','oy',-500,500,function(v){return (v/100).toFixed(1);}));
+      sec.appendChild(row('Particles','opsz',10,1000,function(v){return (v/100).toFixed(1)+'×';}));
+      sec.appendChild(row('Core Light','oglow',0,1000,function(v){return (v/100).toFixed(1)+'×';}));
+      sec.appendChild(row('Orb Opacity','oopa',0,1000,function(v){return Math.round(v/10)+'%';}));
+      sec.appendChild(row('Voice React','vreact',0,1000,function(v){return Math.round(v/10)+'%';}));
+      head('SCENE · المشهد');
+      sec.appendChild(row('Brightness','bright',0,1000,function(v){return (v/100).toFixed(2)+'×';}));
+      sec.appendChild(row('Contrast','contrast',0,1000,function(v){return (v/100).toFixed(2)+'×';}));
+      sec.appendChild(row('Saturation','sat',0,1000,function(v){return (v/100).toFixed(2)+'×';}));
+      sec.appendChild(row('Hue Shift','hue',0,360,function(v){return v+'°';}));
+      sec.appendChild(row('Blur','blur',0,1000,function(v){return (v/50).toFixed(1)+'px';}));
+      sec.appendChild(row('Zoom','zoom',50,200,function(v){return (v/100).toFixed(2)+'×';}));
+      sec.appendChild(row('Rotate','rot',-1000,1000,function(v){return (v/2.78).toFixed(0)+'°';}));
+      sec.appendChild(row('Tilt 3D','tilt',-1000,1000,function(v){return (v/33.3).toFixed(1)+'°';}));
+      head('BACKGROUND · الخلفية');
+      sec.appendChild(row('Vignette','vig',0,1000,function(v){return Math.round(v/10)+'%';}));
+      sec.appendChild(row('BG Dim','dimv',0,1000,function(v){return Math.round(v/10)+'%';}));
+      sec.appendChild(row('Film Grain','grain',0,1000,function(v){return Math.round(v/10)+'%';}));
+      sec.appendChild(row('Scanlines','scan',0,1000,function(v){return Math.round(v/10)+'%';}));
+      sec.appendChild(row('Tint Strength','tintS',0,1000,function(v){return Math.round(v/10)+'%';}));
+      sec.appendChild(crow('Tint Color','tintC'));
+      sec.appendChild(row('Gradient Mix','gradS',0,1000,function(v){return Math.round(v/10)+'%';}));
+      sec.appendChild(row('Gradient Angle','gradA',0,360,function(v){return v+'°';}));
+      sec.appendChild(crow('Gradient A','gradC1'));
+      sec.appendChild(crow('Gradient B','gradC2'));
+      head('PRESETS · أنماط جاهزة');
+      var PR={ 'Default':{},
+        'Cinematic':{contrast:130,sat:115,vig:450,grain:180,dimv:120,tintS:120},
+        'Neon':{sat:220,bright:115,hue:300,tintS:220,gradS:250,gradA:135},
+        'Matrix':{hue:120,sat:180,scan:320,grain:120,tintS:260,dimv:180},
+        'Minimal':{sat:40,bright:90,vig:200,dimv:250,blur:0} };
+      var pr=document.createElement('div'); pr.style.cssText='display:flex;flex-wrap:wrap;gap:4px';
+      Object.keys(PR).forEach(function(pn){
+        var b=document.createElement('button'); b.className='s-btn'; b.textContent=pn;
+        b.style.cssText='flex:1 1 30%;font-size:8px';
+        b.onclick=function(){ for(var k in DEF) S[k]=DEF[k]; for(var kc in CDEF) C[kc]=CDEF[kc];
+          var p=PR[pn]; for(var k3 in p){ if(k3 in S) S[k3]=p[k3]; }
+          if(pn==='Neon'){ C.tintC='#ff2fd6'; C.gradC1='#0a0020'; C.gradC2='#27E0FF'; }
+          if(pn==='Matrix'){ C.tintC='#00ff66'; }
+          apply(); syncUI(); };
+        pr.appendChild(b); });
+      sec.appendChild(pr);
+      var tg=document.createElement('div'); tg.className='s-row';
+      tg.innerHTML='<label class="s-check"><input type="checkbox" id="jvStateColors"><span class="s-label" style="min-width:auto">Orb follows state · الكرة بلون الحالة</span></label>';
+      sec.appendChild(tg);
+      var rst=document.createElement('button'); rst.className='s-btn'; rst.textContent='Reset Scene';
+      rst.onclick=function(){ try{ localStorage.removeItem('jarvisV5Scene'); }catch(_){} location.reload(); };
+      sec.appendChild(rst);
+      panel.appendChild(sec);
+    }
+    apply();
+    // REAL-TIME VOICE PULSE: the orb breathes with JARVIS's ACTUAL voice
+    // (backend streams his audio level over WS as {"type":"level"}) and with
+    // YOUR voice when the 🎤 is live (local analyser). Smooth attack/decay;
+    // strength = the Voice React slider; 0 = off (static orbApply values hold).
+    var _lvl=0;
+    (function pulse(){
+      try{
+        var J=window.jvOrb;
+        var t=Math.max(window.__jvLevel||0, window.__jvUserLevel||0);
+        _lvl+=(t-_lvl)*0.35;
+        if(J && S.vreact>0 && _lvl>0.004){
+          var k=S.vreact/1000;
+          J.dotSphere.scale.setScalar((S.osize/100)*(1+_lvl*k*0.5));
+          J.coreLight.intensity=(S.oglow/100)*(1+_lvl*k*2.2);
+        }
+      }catch(_){}
+      requestAnimationFrame(pulse);
+    })();
+    // 3. STATE → ORB COLOR: wrap transitionState (module-exposed) and drive the
+    //    page's OWN color inputs so the real orb material updates per state.
+    var MAP={standby:['#4a90d9','#28e0ff'],idle:['#3f7bb8','#4a90d9'],
+      awaiting:['#28e0ff','#7df0ff'],listening:['#4aefff','#28e0ff'],
+      thinking:['#FFB454','#f59e0b'],
+      processing:['#FFB454','#f59e0b'],speaking:['#3fe6ff','#28e0ff'],
+      sleeping:['#7a6cd8','#5b4fc4'],self:['#f87171','#FFB454'],
+      // The page's own STATES key for self-thinking is "introspect" (the
+      // state-buttons send that), while the backend/log path says "self".
+      // Both must map, or self-think leaves the orb on the previous colour.
+      // مفتاحان لنفس الحالة: "self" و "introspect".
+      introspect:['#fd79a8','#f87171']};
+    var cc=document.getElementById('sCoreColor'), ac=document.getElementById('sAccentColor');
+    // Shadow of the USER's own colors (what they actually picked) — the DOM
+    // inputs get overwritten by state colors, so trusted picks are tracked
+    // here and used by snapshot() + restored when the toggle turns off.
+    window.__jvUserColors={ core:(cc&&cc.value)||'#6a7fdb', accent:(ac&&ac.value)||'#4aefff' };
+    if(cc) cc.addEventListener('input',function(e){ if(e.isTrusted) window.__jvUserColors.core=cc.value; });
+    if(ac) ac.addEventListener('input',function(e){ if(e.isTrusted) window.__jvUserColors.accent=ac.value; });
+    function _setColors(core,accent){
+      window.__jvSkipSnap=true;
+      try{
+        if(cc){ cc.value=core; cc.dispatchEvent(new Event('input')); }
+        if(ac){ ac.value=accent; ac.dispatchEvent(new Event('input')); }
+      }catch(_){}
+      setTimeout(function(){ window.__jvSkipSnap=false; },0);
+    }
+    var cbox=document.getElementById('jvStateColors');
+    try{ var pv=localStorage.getItem('jvStateColors');
+      if(cbox){ cbox.checked=(pv===null)?true:(pv==='1');
+        cbox.onchange=function(){
+          try{localStorage.setItem('jvStateColors',cbox.checked?'1':'0');}catch(_){}
+          // toggled OFF → give the orb the USER's colors back (clears the
+          // stale state override instead of freezing on the last state color)
+          if(!cbox.checked) _setColors(window.__jvUserColors.core,window.__jvUserColors.accent);
+        }; }
+    }catch(_){}
+    var _ts=window.transitionState;
+    window.transitionState=function(s){
+      try{ if(_ts)_ts(s); }catch(_){}
+      try{
+        if(cbox&&!cbox.checked) return;
+        var m=MAP[String(s||'').toLowerCase()]; if(!m) return;
+        _setColors(m[0],m[1]);
+      }catch(_){ window.__jvSkipSnap=false; }
+    };
+  }catch(e){} }
+  if(document.readyState==='complete') install(); else window.addEventListener('load',install);
+})();
+</script>
+
+<script>
+/* ── VOICE PROFILES · FAILURES · FULLSCREEN TOGGLE (added by Claude) ──
+   1. VOICE section in ⚙: pick WHICH voice JARVIS speaks with, Apply sends it to
+      the real backend (/api/voice-config), Preview asks JARVIS to speak a line
+      in it (/api/command). قسم الصوت: اختر صوت جارفس، طبّق، أو جرّبه.
+   2. FAILURES chip: JARVIS's REAL recent failures from /failures-data, polled
+      every 10s, colour-coded like the thinking panel. شريحة الأعطال الحقيقية.
+   3. ⛶ now reflects enter/exit and JARVIS can leave fullscreen over WS.
+   Installed on the 'load' event — NOT inline — because the page's deferred
+   <script type="module"> runs after every classic script and would otherwise
+   clobber anything we register now (same lesson as the other Claude blocks). */
+(function(){
+  const TOKEN="__TOKEN__";
+  const LS='jarvisV5Voice';          // own key, like 'jarvisV5Scene': controls
+                                     // built at load-time are NOT in the KEYS
+                                     // array of the settings-persistence block
+                                     // (that block installs BEFORE this one, so
+                                     // its restore pass would miss them).
+  // value → [English label, Arabic label]
+  const VOICES=[
+    ['gemini',       'Gemini (default)', 'جيميناي — الافتراضي'],
+    ['jarvis_movie', 'JARVIS (movie)',   'جارفِس — صوت الفيلم'],
+    ['robot',        'Robot',            'روبوت'],
+    ['arabic_man',   'Arabic man',       'رجل عربي'],
+    ['gulf_man',     'Gulf man',         'رجل خليجي'],
+    ['superhero',    'Superhero',        'بطل خارق'],
+    ['agent',        'Agent',            'عميل'],
+    ['baby',         'Baby',             'طفل'],
+    ['teenager',     'Teenager',         'مراهق'],
+    ['girl',         'Girl',             'فتاة']
+  ];
+  // Write into the page's OWN thinking panel (its thinkMsg is private to
+  // another IIFE, so mirror it exactly: same container, same classes).
+  function tmsg(text,type){ const c=document.getElementById('thinkMessages'); if(!c) return;
+    const d=document.createElement('div');
+    d.className='think-msg'+(type==='analysis'?' analysis':type==='decision'?' decision':'');
+    d.innerHTML='<div class="think-tag">'+(type||'reasoning').toUpperCase()+'</div>';
+    d.appendChild(document.createTextNode(text));
+    c.appendChild(d); c.scrollTop=c.scrollHeight;
+    while(c.children.length>50) c.removeChild(c.firstChild); }
+  // The backend's /api/voice-config reads BOTH keys off one body and defaults
+  // rate to 1.0 when absent — so a profile-only POST would silently reset the
+  // user's speed. Always send the live slider rate alongside the profile.
+  function rateNow(){ const el=document.getElementById('sVoiceRate');
+    let r=el?((+el.value||100)/100):1; if(r<0.5)r=0.5; if(r>2)r=2; return r; }
+
+  function install(){
+   try{
+    // ─────────── 1. VOICE section in the ⚙ panel ───────────
+    const panel=document.getElementById('settingsPanel');
+    if(panel){
+      const sec=document.createElement('div');
+      const head=t=>{ const h=document.createElement('div'); h.textContent=t;
+        h.style.cssText='margin:12px 0 6px;font-family:monospace;font-size:9px;letter-spacing:2px;color:#27E0FF;opacity:.85';
+        sec.appendChild(h); };
+      head('VOICE · الصوت');
+      const rowSel=document.createElement('div'); rowSel.className='s-row';
+      const labSel=document.createElement('span'); labSel.className='s-label';
+      labSel.textContent='Profile · النمط';
+      const ctlSel=document.createElement('div'); ctlSel.className='s-ctrl';
+      const sel=document.createElement('select'); sel.className='s-select'; sel.id='sVoiceProfile';
+      VOICES.forEach(v=>{ const o=document.createElement('option'); o.value=v[0];
+        o.textContent=v[1]+' · '+v[2]; sel.appendChild(o); });
+      let saved='gemini';
+      try{ const s=JSON.parse(localStorage.getItem(LS)||'{}');
+        if(s.profile && VOICES.some(v=>v[0]===s.profile)) saved=s.profile; }catch(_){}
+      sel.value=saved;
+      sel.onchange=()=>{ try{ localStorage.setItem(LS,JSON.stringify({profile:sel.value})); }catch(_){} };
+      ctlSel.appendChild(sel); rowSel.appendChild(labSel); rowSel.appendChild(ctlSel);
+      sec.appendChild(rowSel);
+
+      async function applyVoice(){
+        const p=sel.value;
+        try{
+          const r=await fetch('/api/voice-config',{method:'POST',
+            headers:{'Authorization':'Bearer '+TOKEN,'Content-Type':'application/json'},
+            body:JSON.stringify({voice_profile:p, rate:rateNow()})});
+          const j=await r.json().catch(()=>({}));
+          // HONESTY: a 200 alone proves nothing — today's backend silently
+          // ignores unknown keys, so it would 200 without changing any voice.
+          // Only claim success when the server ECHOES the profile back.
+          // لا نقول "تم" إلا إذا أكّد الخادم النمط فعلياً.
+          if(r.ok && j && j.voice_profile===p)
+            tmsg('Voice profile applied: '+p+' · تم تطبيق نمط الصوت','decision');
+          else if(r.ok)
+            tmsg('Backend accepted the request but did NOT confirm a voice change — voice_profile is not wired yet · الخادم لا يدعم أنماط الصوت بعد','analysis');
+          else
+            tmsg('Voice profile NOT applied (HTTP '+r.status+(j&&j.error?': '+j.error:'')+') · فشل تطبيق النمط','analysis');
+        }catch(e){ tmsg('voice-config failed: '+e,'analysis'); }
+      }
+      async function previewVoice(){
+        const p=sel.value;
+        try{ await fetch('/api/command',{method:'POST',
+            headers:{'Authorization':'Bearer '+TOKEN,'Content-Type':'application/json'},
+            body:JSON.stringify({text:'preview voice '+p})});
+          tmsg('Preview requested: preview voice '+p+' · طلب تجربة الصوت','reasoning');
+        }catch(e){ tmsg('preview failed: '+e,'analysis'); }
+      }
+      const btnRow=document.createElement('div');
+      btnRow.style.cssText='display:flex;gap:4px';
+      const bApply=document.createElement('button'); bApply.className='s-btn';
+      bApply.textContent='Apply · تطبيق'; bApply.style.cssText='flex:1'; bApply.onclick=applyVoice;
+      const bPrev=document.createElement('button'); bPrev.className='s-btn';
+      bPrev.textContent='Preview · تجربة'; bPrev.style.cssText='flex:1'; bPrev.onclick=previewVoice;
+      btnRow.appendChild(bApply); btnRow.appendChild(bPrev);
+      sec.appendChild(btnRow);
+      panel.appendChild(sec);
+    }
+
+    // ─────────── 2. FAILURES chip (real data, polled every 10s) ───────────
+    // Sits just above the SYS chip. Click = show/hide the last 5 lines.
+    const chip=document.createElement('div');
+    chip.id='jvFailChip';
+    chip.style.cssText='position:fixed;left:14px;bottom:44px;z-index:99997;cursor:pointer;'
+      +'font:600 10px/1.7 monospace;letter-spacing:.12em;color:#94a3b8;'
+      +'background:rgba(2,10,20,.72);border:1px solid rgba(148,163,184,.3);border-radius:8px;'
+      +'padding:5px 10px;backdrop-filter:blur(6px)';
+    chip.textContent='FAILURES …';
+    chip.title='JARVIS real failures · أعطال جارفس الحقيقية';
+    const list=document.createElement('div');
+    list.style.cssText='position:fixed;left:14px;bottom:76px;z-index:99997;display:none;'
+      +'max-width:340px;max-height:220px;overflow:auto;'
+      +'font:400 10px/1.5 monospace;color:#c8daf0;background:rgba(2,10,20,.88);'
+      +'border:1px solid rgba(148,163,184,.28);border-radius:8px;padding:6px;backdrop-filter:blur(6px)';
+    let open=false;
+    chip.onclick=()=>{ open=!open; list.style.display=open?'block':'none'; };
+    // Ahmed's order: the failures chip must NOT show on the main dashboard during a
+    // live demo. Opt-in only — mounted + polled ONLY when localStorage
+    // jvShowFailures==='1' (set it in the console to bring it back for debugging).
+    let _showFail=false; try{ _showFail=localStorage.getItem('jvShowFailures')==='1'; }catch(_){}
+    if(_showFail){ document.body.appendChild(chip); document.body.appendChild(list); }
+    // Tolerant to the endpoint's exact field names: {t|ts|time, text|detail|msg,
+    // kind, src|source}. Missing endpoint = quiet "n/a", never a console flood.
+    const kindColor=k=>{ k=String(k||'').toLowerCase();
+      if(k==='fix'||k==='ok'||k==='success') return '#34d399';
+      if(k==='error'||k==='failure'||k==='fail') return '#f87171';
+      return '#FFB454'; };
+    async function failTick(){
+      let d=null;
+      try{ const r=await fetch('/failures-data',{cache:'no-store',
+             headers:{'Authorization':'Bearer '+TOKEN}});
+        if(r.ok) d=await r.json(); }catch(_){}
+      if(!d || typeof d!=='object'){
+        chip.textContent='FAILURES n/a';
+        chip.style.color='#94a3b8'; chip.style.borderColor='rgba(148,163,184,.3)';
+        list.innerHTML='<div style="opacity:.6">/failures-data not available yet · غير متاح بعد</div>';
+        return;
+      }
+      const rec=Array.isArray(d.recent)?d.recent:(Array.isArray(d.items)?d.items:[]);
+      const n=(typeof d.count==='number')?d.count:rec.length;
+      chip.textContent='FAILURES '+n;
+      const col=n===0?'#34d399':(n<5?'#FFB454':'#f87171');
+      const bord=n===0?'rgba(52,211,153,.45)':(n<5?'rgba(255,180,84,.45)':'rgba(248,113,113,.55)');
+      chip.style.color=col;
+      chip.style.borderColor=bord;
+      list.innerHTML='';
+      rec.slice(-5).forEach(x=>{
+        const kind=x.kind||x.type||'failure';
+        const text=x.text||x.detail||x.msg||x.message||JSON.stringify(x);
+        const when=x.t||x.ts||x.time||'';
+        const src=x.src||x.source||'';
+        const row=document.createElement('div');
+        row.style.cssText='padding:4px 6px;margin-bottom:4px;border-left:2px solid '+kindColor(kind)
+          +';background:rgba(255,255,255,.03);border-radius:3px;word-break:break-word';
+        const tag=document.createElement('div');
+        tag.style.cssText='font-size:7px;letter-spacing:1.4px;opacity:.7;color:'+kindColor(kind);
+        tag.textContent=String(kind).toUpperCase()+(src?(' · '+src):'')+(when?(' · '+when):'');
+        row.appendChild(tag);
+        row.appendChild(document.createTextNode(text));
+        list.appendChild(row);
+      });
+      if(!rec.length) list.innerHTML='<div style="opacity:.6">No recent failures · لا أعطال حديثة</div>';
+    }
+    if(_showFail){ failTick(); setInterval(failTick,10000); }
+
+    // ─────────── 3. ⛶ label follows the REAL fullscreen state ───────────
+    function fsSync(){ const b=document.getElementById('jvFsBtn'); if(!b) return;
+      const on=!!document.fullscreenElement;
+      b.textContent=on?'⛶ EXIT':'⛶';
+      b.title=on?'Exit fullscreen · خروج من ملء الشاشة':'Fullscreen · ملء الشاشة'; }
+    document.addEventListener('fullscreenchange',fsSync);
+    fsSync();
+   }catch(e){}
+  }
+  if(document.readyState==='complete') install();
+  else window.addEventListener('load',install);
+})();
+</script>
+
+</body>
+</html>
