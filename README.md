@@ -444,7 +444,7 @@ may return a bare string, which means success. Tools receive a `ToolContext`
 a concrete speaker, window, or HTTP client — and grows by adding a field there,
 not an import inside a tool body.
 
-### Shipped tools (7)
+### Shipped tools (34)
 
 | Tool | What it does |
 | --- | --- |
@@ -465,6 +465,23 @@ not an import inside a tool body.
 | `multi_terminal` | Named background jobs: start/read/list/stop; shares terminal's refusal list |
 | `screen_process` | Screenshot → Gemini vision; "read the error on my screen" |
 | `youtube_video` | Play/search/trending via browser; honest that summarize isn't built |
+| `second_mind` | Local knowledge vault (`data/state/second_mind/`): `remember` whole pieces of knowledge, `recall` them by keyword later. Arabic + English normalised; fully offline, never invents |
+| `manage_monitor` | Displays themselves: screens off/on (`SC_MONITORPOWER` broadcast), per-monitor brightness by index or name, status |
+| `video_understand` | Watch a video and answer about it: a **local file** (inline under ~19 MB, Files API above), a **YouTube link** (watched by Gemini server-side, no download), or a link from **any other platform** (fetched with yt-dlp into `data/state/video_cache`, then watched). Rotating Gemini key pool; public videos only, login-walled links refused honestly |
+| `file_processor` | Read PDFs / Word / Excel / text locally (`files` extra), answer questions via Gemini; short files read back with no model call |
+| `code_helper` | `write` new code (never overwrites), `explain` a file, `fix` into a `_fixed` sibling leaving the original untouched |
+| `browser_control` | A real visible Chromium (Playwright, `browser` extra) with its own persistent profile, driven across calls: open/read/click/type/press/back/close. One dedicated thread owns the browser; tool calls queue commands to it |
+| `self_query` | "What can you do?" answered from the **live registry**, never memory: the grouped roster, per-tool detail (arguments, timeout) by fuzzy name, and `topic='prompt'` speaks the prompt-assembly self-audit |
+| `self_edit` | Edits its own source through the **selfcode airlock** (`tools/selfcode.py`): project tree only (src/ + tests/, .py only), secrets refused by name, every change backed up → compile-checked → auto-rolled-back on failure. read/edit/write/rollback |
+| `self_develop` | goal → generate via the API pool → apply through the airlock. `improve` rewrites a file; `new_tool` creates a whole slice (activates on restart). Refuses truncated generations; reports "compiles but unproven" honestly |
+| `self_expand` | Shallow-clones a GitHub repo, resolves its entry module and public functions **statically with `ast`** (nothing imported at integration time), generates an `ext_*` tool slice. Non-Python repos honestly rejected; activates on restart |
+| `self_heal` | Scans the log + failure ledger for tracebacks in its own code, generates a fix through the airlock. **Loop protection:** the same error signature healed twice is refused — a recurring error goes to the owner |
+| `learn_capability` | Learn a technique from a URL (video via video_understand, article via fetch): name, steps, and — only when genuinely automatable — a compile-checked script. Broken scripts degrade to honest knowledge |
+| `capability_run` | Run a learned capability: scripts execute in a subprocess (real output spoken), knowledge recites its steps — never pretends to run |
+| `capability_catalog` | Lists everything learned at runtime, each marked runnable or knowledge-only |
+| `skill_installer` | Installs `.skill` bundles (zip + skill.json manifest). Everything validated before install; members read from inside the archive (no zip-slip); broken entry scripts refuse the whole bundle |
+| `feature_hub` | The integration index: live tools, grafted ext_* tools, learned capabilities, skills, cloned repos — and what is on disk **waiting for a restart** |
+| `restart_self` | Relaunches to apply changes. **Spine guard:** refuses to restart while any source file is unparseable (can never brick itself). Writes a restart marker that the prompt pipeline injects on boot, so it wakes knowing the restart worked |
 
 The reminder path introduced a small piece of engine plumbing worth knowing:
 `ToolContext.alert()` → `engine.post_system_message()` is a **thread-safe,
@@ -780,7 +797,10 @@ Every third-party package belongs to an adapter and is therefore optional.
 | `live` | `google-genai>=1.0.0`, `sounddevice>=0.4.6` | Real speech API and real audio hardware |
 | `web` | `fastapi>=0.110`, `uvicorn>=0.27`, `websockets>=12.0` | The browser dashboard |
 | `telemetry` | `psutil>=5.9` | Real CPU/memory in `system_status` and `/sysinfo` |
-| `control` | `pyautogui`, `pillow`, `pycaw`, `comtypes`, `screen-brightness-control` | Desktop control: `computer_control`, `computer_settings`, `screen_process` capture |
+| `control` | `pyautogui`, `pillow`, `pycaw`, `comtypes`, `screen-brightness-control` | Desktop control: `computer_control`, `computer_settings`, `screen_process` capture, `manage_monitor` brightness |
+| `files` | `pypdf>=4.0`, `python-docx>=1.1`, `openpyxl>=3.1` | Document reading in `file_processor` |
+| `browser` | `playwright>=1.40` (then once: `playwright install chromium`) | `browser_control` |
+| `video` | `yt-dlp>=2024.4` | Non-YouTube video links in `video_understand` (YouTube needs nothing extra) |
 | `dev` | `pytest>=8.0`, `ruff>=0.5`, `mypy>=1.10` | Tests, lint, type-check |
 
 Every optional import is lazy, and every absence produces an actionable message
@@ -862,12 +882,17 @@ Stated plainly, because the code refuses to fake any of them:
 
 | Gap | Current behaviour |
 | --- | --- |
-| Anti-self-talk stack | `/selftalk-data` returns `{"items": [], "counts": {}}` |
-| Failure journal | `/failures-data` returns empty counts |
-| Local brain council, self-modification | Not started |
-| Multi-provider key fallback pool | Spare Gemini and Groq keys are staged in `.env` under `MUHARRAQI_GEMINI_API_KEYS` / `MUHARRAQI_GROQ_API_KEYS`, but nothing reads them yet |
+| Anti-self-talk stack | `/selftalk-data` returns `{"items": [], "counts": {}}` (the engine's microphone gate exists; the dashboard feed does not) |
+| Local brain council | Not started; `deep_think` and `send_message` skipped by choice for now |
 | Partial (non-final) transcripts | Received and ignored by the engine's catch-all `case _` |
-| `data/state/` | Created and reserved; nothing writes to it yet |
+| Self-development verification | `self_develop`/`self_heal` changes are compile-checked, not test-verified — a voice turn cannot wait for the suite, so a change is honestly reported as "applied and compiles, unproven" |
+
+Closed since this list was written: the failure journal (`failure_report` feeds
+`/failures-data`), `data/state/` (memory stores, reminders, the vault, the
+browser profile all live there), and the multi-provider key pool
+(`config/keys.py` discovers every Gemini/Groq key; `tools/api_pool.py` walks
+Gemini keys then falls back to Groq for text work, used by `file_processor`
+and `code_helper`; the vision tools rotate the same Gemini pool).
 
 One note on the source of truth: this README describes what the code in this
 folder actually does. `SYSTEM_SPECIFICATION.md`, which the project cites as its

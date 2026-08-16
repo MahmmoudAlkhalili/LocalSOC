@@ -305,10 +305,33 @@ def test_youtube_search_opens_the_browser(monkeypatch: pytest.MonkeyPatch) -> No
     assert opened and "search_query=lofi+beats" in opened[0]
 
 
-def test_youtube_summarize_is_honest_about_not_being_built() -> None:
+def test_youtube_summarize_delegates_to_video_understand(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A live session showed the model picking youtube_video for 'summarize',
+    then telling the USER to call video_understand - which a user cannot do.
+    Delegation makes either tool choice work without model cooperation."""
+    handed: list[dict[str, Any]] = []
+
+    def fake_delegate(arguments: dict[str, Any], context: Any) -> Any:
+        handed.append(arguments)
+        from muharraqi.core.tools import ToolResult
+
+        return ToolResult.ok("A one-sentence summary of the clip.")
+
+    monkeypatch.setattr(youtube_module, "_summarize_delegate", fake_delegate)
+
     result = youtube_video({"action": "summarize", "query": "https://youtu.be/x"}, _context())
+
+    assert not result.failed
+    assert "summary" in result.text
+    assert handed[0]["path"] == "https://youtu.be/x"
+
+
+def test_youtube_summarize_without_a_link_asks_for_one() -> None:
+    result = youtube_video({"action": "summarize"}, _context())
     assert result.failed
-    assert "not built" in result.text
+    assert "link" in result.text
 
 
 # ── multi_terminal ───────────────────────────────────────────────────────────
@@ -485,7 +508,7 @@ def test_every_wave_two_slice_is_discovered() -> None:
         assert parameters is None or parameters.get("properties")
 
 
-def test_the_full_roster_is_seventeen_tools() -> None:
+def test_the_full_roster_is_thirty_four_tools() -> None:
     registry = ToolRegistry()
     registry.discover()
-    assert len(registry) == 17, f"expected 17 tools, found {registry.names()}"
+    assert len(registry) == 34, f"expected 34 tools, found {registry.names()}"

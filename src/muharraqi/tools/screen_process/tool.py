@@ -26,9 +26,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from muharraqi.config.dotenv import load_dotenv
+from muharraqi.config.keys import gemini_keys
 from muharraqi.config.paths import resolve_paths
-from muharraqi.config.settings import API_KEY_ENV_VARS
 from muharraqi.core.tools import ToolResult
 from muharraqi.tools.context import ToolContext
 from muharraqi.tools.registry import tool
@@ -47,21 +46,9 @@ _CAPTURE_ONLY = {
 
 
 def _api_keys() -> list[str]:
-    """Every usable Gemini key: the primary, then the spare pool - so a quota
-    limit on one key falls through to the next instead of failing the look."""
-    import os
-
-    env = {**load_dotenv(), **os.environ}
-    keys: list[str] = []
-    for name in API_KEY_ENV_VARS:
-        value = (env.get(name) or "").strip()
-        if value:
-            keys.append(value)
-    for spare in (env.get("MUHARRAQI_GEMINI_API_KEYS") or "").split(","):
-        spare = spare.strip()
-        if spare:
-            keys.append(spare)
-    return list(dict.fromkeys(keys))  # order preserved, duplicates dropped
+    """Every usable Gemini key, so a quota limit on one falls through to the
+    next instead of failing the look. Discovery lives in config.keys."""
+    return gemini_keys()
 
 
 def _capture_png() -> bytes:

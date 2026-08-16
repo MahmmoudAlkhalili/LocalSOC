@@ -21,12 +21,14 @@ each lands with its subsystem as one more entry in :data:`STEPS`.
 
 from __future__ import annotations
 
+import json
 import logging
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
+from muharraqi.config.paths import resolve_paths
 from muharraqi.core.tools import ToolSpec
 from muharraqi.kernel.personality import BASE_PERSONALITY
 from muharraqi.memory import dialect as dialect_store
@@ -108,6 +110,37 @@ def step_time(ctx: PromptContext) -> str:
     )
 
 
+#: A restart older than this is history, not news.
+_RESTART_NOTE_WINDOW_S = 600.0
+
+
+def step_restart_note(ctx: PromptContext) -> str | None:
+    """If the assistant just restarted itself, say so - to itself.
+
+    ``restart_self`` writes a marker before going down; a fresh marker here
+    means the relaunch WORKED, so the assistant must confirm it happened
+    instead of asking to restart again.
+    """
+    marker = resolve_paths(ctx.data_root).state_dir / "restart_marker.json"
+    if not marker.is_file():
+        return None
+    try:
+        loaded = json.loads(marker.read_text(encoding="utf-8"))
+        stamp = datetime.fromisoformat(str(loaded.get("ts", "")))
+    except (json.JSONDecodeError, OSError, ValueError):
+        return None
+    age = (ctx.now() - stamp).total_seconds()
+    if not 0 <= age <= _RESTART_NOTE_WINDOW_S:
+        return None
+    reason = str(loaded.get("reason", "")).strip() or "apply code changes"
+    return (
+        "[RESTART_NOTE]\n"
+        f"You JUST restarted yourself successfully (to {reason}). The restart "
+        "is DONE - never ask to restart again for the same change. If the "
+        "user speaks first, greet briefly and confirm you are back.\n"
+    )
+
+
 def step_identity(ctx: PromptContext) -> str:
     """Names outrank anything hardcoded in the personality text."""
     return (
@@ -172,10 +205,17 @@ def step_self_prompt_discipline(ctx: PromptContext) -> str:
         "1. Decide first whether the utterance is CONVERSATION or a TASK. "
         "Small talk, greetings, opinions and plain questions are CONVERSATION "
         "— answer them directly and briefly, do NOT plan and do NOT call tools.\n"
-        "2. Only for a TASK: before acting, silently write your own plan — the "
+        "2. Only for a TASK: before acting, silently form your plan — the "
         "real goal, the exact tools, the order, the failure case — then execute "
-        "it. Never read the plan aloud and never mention that you made one.\n"
+        "it. The plan must never appear in ANY output channel: not spoken, not "
+        "written as text, no 'Silent Plan:' prefix, nothing. It exists only "
+        "inside your reasoning; the user only ever sees the action and its "
+        "result.\n"
         "3. Never simulate or guess a tool result. If you cannot do it, say so.\n"
+        "4. Only YOU can call tools — the user never can. Never tell the user "
+        "to use, call, or run a tool. If a tool result says another tool is "
+        "the right one for the job, CALL that tool yourself THIS turn and "
+        "deliver its result.\n"
         "الكلام العادي يُجاب مباشرة؛ الأوامر فقط تُخطَّط لها بصمت قبل التنفيذ، "
         "ولا تقرأ الخطة بصوتك أبداً.\n"
     )
@@ -189,6 +229,7 @@ def step_base_personality(ctx: PromptContext) -> str:
 #: The pipeline. Order is meaning: context first, personality last.
 STEPS: tuple[tuple[str, Callable[[PromptContext], str | None]], ...] = (
     ("time", step_time),
+    ("restart_note", step_restart_note),
     ("identity", step_identity),
     ("capability_manifest", step_capability_manifest),
     ("long_term_memory", step_long_term_memory),

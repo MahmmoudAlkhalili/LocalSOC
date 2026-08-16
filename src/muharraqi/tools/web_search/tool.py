@@ -18,7 +18,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from muharraqi.config.dotenv import load_dotenv
-from muharraqi.config.settings import API_KEY_ENV_VARS
+from muharraqi.config.keys import gemini_keys
 from muharraqi.core.tools import ToolResult
 from muharraqi.tools.context import ToolContext
 from muharraqi.tools.registry import tool
@@ -34,11 +34,8 @@ def _env(name: str) -> str:
 
 
 def _gemini_key() -> str:
-    for name in API_KEY_ENV_VARS:
-        value = _env(name)
-        if value:
-            return value
-    return ""
+    pool = gemini_keys()
+    return pool[0] if pool else ""
 
 
 def _search_grounded(query: str, key: str, *, news: bool) -> str:

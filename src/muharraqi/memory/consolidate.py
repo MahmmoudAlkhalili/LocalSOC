@@ -14,13 +14,12 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from muharraqi.config.dotenv import load_dotenv
+from muharraqi.config.keys import groq_keys
 from muharraqi.config.paths import resolve_paths
 from muharraqi.memory import episodes, journal
 
@@ -80,10 +79,8 @@ def _write_offset(root: Path | None, offset: int) -> None:
 
 
 def _groq_keys() -> list[str]:
-    """Keys from the environment, with .env as the fallback the rest of the
-    configuration system already honours."""
-    raw = os.environ.get(_KEYS_ENV_VAR) or load_dotenv().get(_KEYS_ENV_VAR, "")
-    return [key.strip() for key in raw.split(",") if key.strip()]
+    """Every usable Groq key. Discovery lives in config.keys."""
+    return groq_keys()
 
 
 def _chat(transcript: str, api_key: str, *, temperature: float = 0.2) -> str:
