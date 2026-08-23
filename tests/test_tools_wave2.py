@@ -508,7 +508,7 @@ def test_every_wave_two_slice_is_discovered() -> None:
         assert parameters is None or parameters.get("properties")
 
 
-def test_the_full_roster_is_thirty_four_tools() -> None:
+def test_the_full_roster_is_thirty_six_tools() -> None:
     registry = ToolRegistry()
     registry.discover()
-    assert len(registry) == 34, f"expected 34 tools, found {registry.names()}"
+    assert len(registry) == 36, f"expected 36 tools, found {registry.names()}"

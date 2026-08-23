@@ -16,15 +16,15 @@ module is for "here is a prompt, get me an answer from anything alive".
 from __future__ import annotations
 
 import json
+import urllib.error
 import urllib.request
 
-from muharraqi.config.keys import gemini_keys, groq_keys
+from muharraqi.config.keys import GROQ_MODELS, gemini_keys, groq_keys
 
 __all__ = ["NO_KEY_ERROR", "generate_text", "has_any_key"]
 
 _GEMINI_MODEL = "gemini-2.5-flash"
 _GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
-_GROQ_MODEL = "llama-3.3-70b-versatile"
 
 NO_KEY_ERROR = (
     "No Gemini or Groq key is configured, so I cannot reach a text model. "
@@ -47,31 +47,44 @@ def _gemini_generate(prompt: str, api_key: str) -> str:
 
 
 def _groq_generate(prompt: str, api_key: str) -> str:
-    """One Groq call over plain HTTP - no SDK needed. Injectable seam for tests."""
-    payload = json.dumps(
-        {
-            "model": _GROQ_MODEL,
-            "messages": [{"role": "user", "content": prompt}],
-            "temperature": 0.3,
-        }
-    ).encode("utf-8")
-    request = urllib.request.Request(
-        _GROQ_URL,
-        data=payload,
-        headers={
-            "Authorization": f"Bearer {api_key}",
-            "Content-Type": "application/json",
-            # Cloudflare fronts this API and rejects UA-less requests with a
-            # 403 (error 1010); any honest identifier passes.
-            "User-Agent": "muharraqi/0.1",
-        },
-    )
-    with urllib.request.urlopen(request, timeout=30) as response:
-        body = json.loads(response.read().decode("utf-8"))
-    content = body["choices"][0]["message"]["content"]
-    if not isinstance(content, str):
-        raise ValueError("unexpected response shape")
-    return content.strip()
+    """One Groq call over plain HTTP - no SDK needed. Injectable seam for tests.
+
+    Walks :data:`GROQ_MODELS` on a 404: Groq retires models without notice,
+    and a retired name must cost one extra request, not the whole fallback.
+    """
+    last: Exception | None = None
+    for model in GROQ_MODELS:
+        payload = json.dumps(
+            {
+                "model": model,
+                "messages": [{"role": "user", "content": prompt}],
+                "temperature": 0.3,
+            }
+        ).encode("utf-8")
+        request = urllib.request.Request(
+            _GROQ_URL,
+            data=payload,
+            headers={
+                "Authorization": f"Bearer {api_key}",
+                "Content-Type": "application/json",
+                # Cloudflare fronts this API and rejects UA-less requests with
+                # a 403 (error 1010); any honest identifier passes.
+                "User-Agent": "muharraqi/0.1",
+            },
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=30) as response:
+                body = json.loads(response.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            if exc.code == 404:  # model retired - try the next name
+                last = exc
+                continue
+            raise
+        content = body["choices"][0]["message"]["content"]
+        if not isinstance(content, str):
+            raise ValueError("unexpected response shape")
+        return content.strip()
+    raise RuntimeError(f"no Groq model in {GROQ_MODELS} exists any more") from last
 
 
 def generate_text(prompt: str) -> tuple[str, str]:

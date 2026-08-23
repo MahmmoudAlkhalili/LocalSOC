@@ -14,12 +14,13 @@ from __future__ import annotations
 
 import json
 import logging
+import urllib.error
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from muharraqi.config.keys import groq_keys
+from muharraqi.config.keys import GROQ_MODELS, groq_keys
 from muharraqi.config.paths import resolve_paths
 from muharraqi.memory import episodes, journal
 
@@ -28,7 +29,6 @@ __all__ = ["ConsolidationResult", "run"]
 _log = logging.getLogger(__name__)
 
 _GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
-_GROQ_MODEL = "llama-3.3-70b-versatile"
 _KEYS_ENV_VAR = "MUHARRAQI_GROQ_API_KEYS"
 
 #: A session shorter than this many journal characters is not worth an episode.
@@ -84,35 +84,47 @@ def _groq_keys() -> list[str]:
 
 
 def _chat(transcript: str, api_key: str, *, temperature: float = 0.2) -> str:
-    """One distillation call. Injectable seam: tests replace this module attr."""
-    payload = json.dumps(
-        {
-            "model": _GROQ_MODEL,
-            "messages": [
-                {"role": "system", "content": _DISTILL_INSTRUCTION},
-                {"role": "user", "content": transcript},
-            ],
-            "temperature": temperature,
-            "response_format": {"type": "json_object"},
-        }
-    ).encode("utf-8")
-    request = urllib.request.Request(
-        _GROQ_URL,
-        data=payload,
-        headers={
-            "Authorization": f"Bearer {api_key}",
-            "Content-Type": "application/json",
-            # Cloudflare fronts this API and rejects UA-less requests with a
-            # 403 (error 1010); any honest identifier passes.
-            "User-Agent": "muharraqi/0.1",
-        },
-    )
-    with urllib.request.urlopen(request, timeout=30) as response:
-        body = json.loads(response.read().decode("utf-8"))
-    content = body["choices"][0]["message"]["content"]
-    if not isinstance(content, str):
-        raise ValueError("unexpected response shape")
-    return content
+    """One distillation call. Injectable seam: tests replace this module attr.
+
+    Walks :data:`GROQ_MODELS` on a 404 - Groq retires models without notice.
+    """
+    last: Exception | None = None
+    for model in GROQ_MODELS:
+        payload = json.dumps(
+            {
+                "model": model,
+                "messages": [
+                    {"role": "system", "content": _DISTILL_INSTRUCTION},
+                    {"role": "user", "content": transcript},
+                ],
+                "temperature": temperature,
+                "response_format": {"type": "json_object"},
+            }
+        ).encode("utf-8")
+        request = urllib.request.Request(
+            _GROQ_URL,
+            data=payload,
+            headers={
+                "Authorization": f"Bearer {api_key}",
+                "Content-Type": "application/json",
+                # Cloudflare fronts this API and rejects UA-less requests with
+                # a 403 (error 1010); any honest identifier passes.
+                "User-Agent": "muharraqi/0.1",
+            },
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=30) as response:
+                body = json.loads(response.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            if exc.code == 404:  # model retired - try the next name
+                last = exc
+                continue
+            raise
+        content = body["choices"][0]["message"]["content"]
+        if not isinstance(content, str):
+            raise ValueError("unexpected response shape")
+        return content
+    raise RuntimeError(f"no Groq model in {GROQ_MODELS} exists any more") from last
 
 
 def _parse_episode(raw: str) -> dict[str, Any]:

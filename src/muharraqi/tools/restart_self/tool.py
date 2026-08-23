@@ -56,20 +56,32 @@ def _write_marker(reason: str) -> None:
 
 def _spawn_relauncher() -> None:
     """Start a detached helper that relaunches this command line after a
-    pause. Injectable seam - tests must never actually respawn anything."""
+    pause. Injectable seam - tests must never actually respawn anything.
+
+    The relaunched assistant gets its OWN VISIBLE console window on Windows.
+    The first version started it fully detached - it came back alive but
+    invisible, holding the microphone and the dashboard port, and the owner
+    started a second copy into a port conflict. A restart the owner cannot
+    see is indistinguishable from a crash.
+    """
     arguments = json.dumps(sys.argv[1:])
+    helper_flags = 0
+    child_flags = 0
+    if sys.platform == "win32":
+        helper_flags = subprocess.CREATE_NEW_PROCESS_GROUP | getattr(
+            subprocess, "DETACHED_PROCESS", 0
+        )
+        child_flags = subprocess.CREATE_NEW_CONSOLE
     bootstrap = (
         f"import json,subprocess,sys,time; time.sleep({_RELAUNCH_DELAY_S}); "
         "subprocess.Popen([sys.executable,'-c',"
         "\"import sys,json; sys.argv=['muharraqi']+json.loads(sys.argv[1]); "
-        f'from muharraqi.app.cli import main; main()", {arguments!r}])'
+        f'from muharraqi.app.cli import main; main()", {arguments!r}], '
+        f"creationflags={child_flags})"
     )
-    flags = 0
-    if sys.platform == "win32":
-        flags = subprocess.CREATE_NEW_PROCESS_GROUP | getattr(subprocess, "DETACHED_PROCESS", 0)
     subprocess.Popen(
         [sys.executable, "-c", bootstrap],
-        creationflags=flags,
+        creationflags=helper_flags,
         close_fds=True,
     )
 
@@ -79,6 +91,28 @@ def _schedule_exit() -> None:
     timer = threading.Timer(_EXIT_DELAY_S, os._exit, args=(0,))
     timer.daemon = True
     timer.start()
+
+
+def relaunch(reason: str) -> str | None:
+    """Spine-check, write the marker, spawn the relauncher, schedule exit.
+
+    Returns one speakable sentence when the restart is refused or cannot be
+    arranged, ``None`` when it is on its way. Shared by the tool body and by
+    the Claude Code completion handler, so there is exactly one restart path.
+    """
+    broken = selfcode.spine_check()
+    if broken:
+        return (
+            "REFUSED: the source tree does not parse, restarting would brick me. "
+            "Broken: " + "; ".join(broken[:5]) + ". Fix or rollback first."
+        )
+    try:
+        _write_marker(reason)
+        _spawn_relauncher()
+    except Exception as exc:  # noqa: BLE001 - a failed relaunch must be spoken
+        return f"Could not arrange the relaunch: {exc}"
+    _schedule_exit()
+    return None
 
 
 def _pending_restart_slices() -> list[str]:
@@ -149,20 +183,10 @@ def restart_self(arguments: Mapping[str, Any], context: ToolContext) -> ToolResu
         return ToolResult.ok(note)
 
     if action == "restart":
-        broken = selfcode.spine_check()
-        if broken:
-            return ToolResult.failure(
-                "REFUSED: the source tree does not parse, restarting would "
-                "brick me. Broken: " + "; ".join(broken[:5])
-                + ". Fix or rollback first."
-            )
         reason = str(arguments.get("reason") or "").strip() or "apply code changes"
-        try:
-            _write_marker(reason)
-            _spawn_relauncher()
-        except Exception as exc:  # noqa: BLE001 - a failed relaunch must be spoken
-            return ToolResult.failure(f"Could not arrange the relaunch: {exc}")
-        _schedule_exit()
+        error = relaunch(reason)
+        if error:
+            return ToolResult.failure(error)
         return ToolResult.ok(
             "Restarting now to " + reason + ". Back in a few seconds, sir."
         )

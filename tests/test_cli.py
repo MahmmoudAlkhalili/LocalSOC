@@ -63,3 +63,40 @@ def test_the_version_flag_exits_cleanly(capsys) -> None:
     except SystemExit as exit_signal:
         assert exit_signal.code == 0
     assert "muharraqi" in capsys.readouterr().out
+
+
+def test_the_dashboard_opens_the_browser_once_bound(monkeypatch) -> None:
+    """A restart must come back ready to use, not as a link to click."""
+    from muharraqi.app import cli
+
+    opened: list[str] = []
+    monkeypatch.setattr(cli, "_open_browser", lambda url: opened.append(url) or True)
+
+    class FakeServer:
+        def url(self) -> str:
+            return "http://127.0.0.1:8765/dash?key=k"
+
+    cli._open_dashboard(FakeServer())  # type: ignore[arg-type]
+    assert opened == ["http://127.0.0.1:8765/dash?key=k"]
+
+
+def test_a_browser_problem_never_stops_the_assistant(monkeypatch) -> None:
+    from muharraqi.app import cli
+
+    def broken(url: str) -> bool:
+        raise OSError("no browser here")
+
+    monkeypatch.setattr(cli, "_open_browser", broken)
+
+    class FakeServer:
+        def url(self) -> str:
+            return "http://x"
+
+    cli._open_dashboard(FakeServer())  # type: ignore[arg-type]  # must not raise
+
+
+def test_no_browser_flag_parses() -> None:
+    from muharraqi.app.cli import _parse_args
+
+    assert _parse_args(["--dashboard", "--no-browser"]).no_browser is True
+    assert _parse_args(["--dashboard"]).no_browser is False

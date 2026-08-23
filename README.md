@@ -444,7 +444,7 @@ may return a bare string, which means success. Tools receive a `ToolContext`
 a concrete speaker, window, or HTTP client — and grows by adding a field there,
 not an import inside a tool body.
 
-### Shipped tools (34)
+### Shipped tools (36)
 
 | Tool | What it does |
 | --- | --- |
@@ -452,6 +452,8 @@ not an import inside a tool body.
 | `open_web` | Open a URL or web search in the default browser |
 | `open_app` | Launch a Windows app: alias table → PATH → fuzzy Start-Menu shortcut search |
 | `weather` | Current conditions via Open-Meteo (no key, stdlib HTTP); defaults to Muharraq, Bahrain |
+| `dice_roll` | Roll a six-sided die: one random whole number 1–6 from OS entropy. No randomness source → honest failure; a value off the die is refused, never spoken |
+| `coin_flip` | Flip a fair coin: `heads` or `tails` from OS entropy. No randomness source → honest failure; anything other than the two sides is refused, never spoken |
 | `reminder` | Persistent timed reminders (`data/state/reminders.json`), re-armed at startup, **spoken aloud when they fire** via the system-message channel. Overdue ones fire shortly after startup marked late. Up to 30 days |
 | `mic_check` | Input-device roster, default device, and a 0.4 s live capture that says signal vs silence |
 | `failure_report` | Append-only JSONL ledger of every command that could not be fulfilled; `record` is silent, `report` answers "what failed?". Also feeds the dashboard's `/failures-data` |
@@ -473,9 +475,9 @@ not an import inside a tool body.
 | `browser_control` | A real visible Chromium (Playwright, `browser` extra) with its own persistent profile, driven across calls: open/read/click/type/press/back/close. One dedicated thread owns the browser; tool calls queue commands to it |
 | `self_query` | "What can you do?" answered from the **live registry**, never memory: the grouped roster, per-tool detail (arguments, timeout) by fuzzy name, and `topic='prompt'` speaks the prompt-assembly self-audit |
 | `self_edit` | Edits its own source through the **selfcode airlock** (`tools/selfcode.py`): project tree only (src/ + tests/, .py only), secrets refused by name, every change backed up → compile-checked → auto-rolled-back on failure. read/edit/write/rollback |
-| `self_develop` | goal → generate via the API pool → apply through the airlock. `improve` rewrites a file; `new_tool` creates a whole slice (activates on restart). Refuses truncated generations; reports "compiles but unproven" honestly |
-| `self_expand` | Shallow-clones a GitHub repo, resolves its entry module and public functions **statically with `ast`** (nothing imported at integration time), generates an `ext_*` tool slice. Non-Python repos honestly rejected; activates on restart |
-| `self_heal` | Scans the log + failure ledger for tracebacks in its own code, generates a fix through the airlock. **Loop protection:** the same error signature healed twice is refused — a recurring error goes to the owner |
+| `self_develop` | **Delegates to Claude Code.** Writes a brief, opens a visible terminal at the project running `claude -p` (edits auto-accepted; pytest/ruff/mypy/git allowed), returns at once; when Claude's `SUMMARY:` line comes back it is spoken via the alert channel and a spine-guarded restart follows (`restart='no'` to skip). `new_tool`, `improve`, or a bare goal; `status` lists jobs |
+| `self_expand` | Shallow-clones the GitHub repo into `data/state/external_repos/` (honest errors: no git, clone failed; an existing clone is reused), then hands the integration as an `ext_*` slice to Claude Code the same way; restart once it confirms. The brief licenses an honest refusal for non-Python or un-integrable repos |
+| `self_heal` | `scan` lists log tracebacks + the failure ledger (instant, local). `check` runs the full test suite in the background and hands any failure to Claude Code; `fix` hands one scanned error. **Loop protection kept:** the same signature healed twice is refused |
 | `learn_capability` | Learn a technique from a URL (video via video_understand, article via fetch): name, steps, and — only when genuinely automatable — a compile-checked script. Broken scripts degrade to honest knowledge |
 | `capability_run` | Run a learned capability: scripts execute in a subprocess (real output spoken), knowledge recites its steps — never pretends to run |
 | `capability_catalog` | Lists everything learned at runtime, each marked runnable or knowledge-only |
@@ -885,7 +887,7 @@ Stated plainly, because the code refuses to fake any of them:
 | Anti-self-talk stack | `/selftalk-data` returns `{"items": [], "counts": {}}` (the engine's microphone gate exists; the dashboard feed does not) |
 | Local brain council | Not started; `deep_think` and `send_message` skipped by choice for now |
 | Partial (non-final) transcripts | Received and ignored by the engine's catch-all `case _` |
-| Self-development verification | `self_develop`/`self_heal` changes are compile-checked, not test-verified — a voice turn cannot wait for the suite, so a change is honestly reported as "applied and compiles, unproven" |
+| Self-development verification | `self_develop`/`self_expand`/`self_heal` now delegate to Claude Code, whose brief requires the full gate (pytest, ruff, mypy) to be green before it reports; محرقي speaks Claude's own `SUMMARY:` line and restarts only after a clean spine check |
 
 Closed since this list was written: the failure journal (`failure_report` feeds
 `/failures-data`), `data/state/` (memory stores, reminders, the vault, the

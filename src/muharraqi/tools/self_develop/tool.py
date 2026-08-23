@@ -1,24 +1,25 @@
-"""Develop the assistant's own code from a spoken goal.
+"""Develop the assistant's own code from a spoken goal - by hiring Claude Code.
 
-The pipeline the old project promised, rebuilt inside the airlock:
-goal -> read the relevant source -> generate the change through the shared
-API pool -> apply via the selfcode substrate (backup, compile-check,
-automatic rollback) -> report the truth, including whether the changed
-module is loaded and therefore needs a restart.
+The owner's instruction, verbatim in spirit: when asked to develop anything
+in himself, the assistant opens a terminal, goes to the project folder, runs
+Claude Code, and asks IT to do the development. This tool is that, and no
+more: it turns the spoken goal into a written brief, delegates through
+:mod:`muharraqi.tools.claude_code`, and returns at once - the result is
+spoken later when Claude finishes, and a restart follows automatically so
+the new code is live (unless the owner said not to).
 
-Two modes:
+Why not generate the code here, as the first version did: a flash-tier model
+producing a whole file against a strictly typed, fully tested codebase mostly
+failed the gate. Claude Code reads the tree, runs the tests, and fixes what
+it breaks - the standard the project is held to anyway.
 
-* ``improve`` - point at an existing file with a goal; the model receives
-  the ENTIRE current file and must return the entire replacement, so a
-  partial hallucinated diff can never half-apply.
-* ``new_tool`` - a name and a goal; a complete new tool slice is generated
-  against the project's conventions and written under ``tools/<name>/``.
-  It registers on the next restart, and the result says exactly that.
+Two shapes of work:
 
-What this deliberately does NOT claim: that the change *works*. Compiling is
-verified; behaviour is not (the test suite is minutes, a voice turn is
-seconds). The honest report is "applied and compiles, not yet proven" - and
-rollback is one sentence away.
+* ``new_tool`` - a name and a goal: a complete tool slice under
+  ``tools/<name>/`` with tests;
+* ``improve`` - an existing file and a goal.
+
+No mode at all is fine: the goal alone is the brief.
 """
 
 from __future__ import annotations
@@ -28,165 +29,176 @@ from collections.abc import Mapping
 from typing import Any
 
 from muharraqi.core.tools import ToolResult
-from muharraqi.tools import selfcode
-from muharraqi.tools.api_pool import generate_text
+from muharraqi.tools import claude_code, selfcode
 from muharraqi.tools.context import ToolContext
 from muharraqi.tools.registry import tool
-
-_MAX_SOURCE_CHARS = 24_000
-
-_CONVENTIONS = """\
-Project conventions (follow ALL of them):
-- Python 3.11, fully type-annotated, line length <= 100.
-- A tool lives in src/muharraqi/tools/<name>/tool.py and uses:
-    from collections.abc import Mapping
-    from typing import Any
-    from muharraqi.core.tools import ToolResult
-    from muharraqi.tools.context import ToolContext
-    from muharraqi.tools.registry import tool
-  with @tool(name=..., description=..., parameters=_SCHEMA, timeout_seconds=...)
-  on a function (arguments: Mapping[str, Any], context: ToolContext) -> ToolResult.
-- _SCHEMA is a Gemini-style schema: {"type": "OBJECT", "properties": {...},
-  "required": [...]} with STRING/INTEGER/BOOLEAN types. At least one property.
-- Return ToolResult.ok("...") on success, ToolResult.failure("...") when the
-  job could not be done - never pretend success, never invent results.
-- Optional third-party imports go INSIDE functions, with ImportError handled
-  as an honest failure naming the pip install command.
-- Never touch files outside the project; never read .env or secrets.
-"""
-
-
-def _clean(code: str) -> str:
-    code = code.strip()
-    code = re.sub(r"^```[a-zA-Z]*\r?\n?", "", code)
-    code = re.sub(r"\r?\n?```$", "", code)
-    return code.strip() + "\n"
-
 
 _SCHEMA = {
     "type": "OBJECT",
     "properties": {
-        "mode": {
-            "type": "STRING",
-            "description": "'improve' an existing file, or 'new_tool' from scratch.",
-        },
         "goal": {
             "type": "STRING",
-            "description": "What the change should achieve, concretely.",
+            "description": "What the change should achieve, concretely, in the user's words.",
         },
+        "mode": {
+            "type": "STRING",
+            "description": (
+                "'new_tool' to build a new tool (give name), 'improve' to change "
+                "an existing file (give path), 'status' to hear how running jobs "
+                "are doing. Omit for a general development task."
+            ),
+        },
+        "name": {"type": "STRING", "description": "For new_tool: the snake_case tool name."},
         "path": {
             "type": "STRING",
             "description": "For improve: the source file, relative to the project root.",
         },
-        "name": {
+        "restart": {
             "type": "STRING",
-            "description": "For new_tool: the tool's snake_case name.",
+            "description": "'no' to skip the automatic restart after Claude finishes.",
+        },
+        "force": {
+            "type": "STRING",
+            "description": (
+                "For new_tool: 'yes' to build even though a similarly named tool "
+                "exists - only after the user confirmed they want it anyway."
+            ),
         },
     },
-    "required": ["mode", "goal"],
 }
+
+
+def _wants_restart(arguments: Mapping[str, Any]) -> bool:
+    return str(arguments.get("restart") or "yes").strip().lower() not in ("no", "false", "0")
+
+
+def _known_tools() -> set[str]:
+    """Every tool name that exists: live in the registry, or on disk waiting
+    for a restart. Injectable seam for tests."""
+    from muharraqi.tools.registry import default_registry
+
+    names = set(default_registry.names())
+    tools_dir = selfcode.project_root() / "src" / "muharraqi" / "tools"
+    if tools_dir.is_dir():
+        names.update(
+            folder.name for folder in tools_dir.iterdir()
+            if folder.is_dir() and (folder / "tool.py").is_file()
+        )
+    return names
+
+
+def _squash(name: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", name.lower())
+
+
+def _existing_match(name: str) -> tuple[str | None, list[str]]:
+    """(exact match, similar names) for a requested tool name.
+
+    'dice_roll' vs 'diceroll' / 'dice-roll' is exact; 'roll_dice' vs
+    'dice_roll' is similar (they share a word). The registry refuses
+    duplicate names outright, and a near-duplicate is almost always the
+    user forgetting what he already has - so both are reported BEFORE any
+    work starts.
+    """
+    known = _known_tools()
+    wanted = _squash(name)
+    for existing in known:
+        if _squash(existing) == wanted:
+            return existing, []
+    words = {w for w in name.lower().split("_") if len(w) > 2}
+    similar = sorted(
+        existing for existing in known
+        if words & {w for w in existing.lower().split("_") if len(w) > 2}
+    )
+    return None, similar
 
 
 @tool(
     name="self_develop",
     description=(
-        "Develop your own code from a goal: mode='improve' rewrites an "
-        "existing source file toward the goal; mode='new_tool' creates a "
-        "whole new tool slice. Every change is compile-checked with "
-        "automatic rollback; new tools and loaded modules need restart_self "
-        "to take effect - report that honestly. The change is applied and "
-        "compiles but is NOT yet proven to work; say so, and offer rollback "
-        "if it misbehaves."
+        "Develop your own code by delegating to Claude Code: a terminal opens "
+        "at the project and Claude builds it (new tool, improvement, or any "
+        "development goal), runs the tests, and reports back. For a new tool "
+        "it FIRST checks whether that tool already exists and tells the user "
+        "either way - an existing or similar tool means nothing is built unless "
+        "the user insists (force='yes'). You return at once; the outcome is "
+        "spoken when Claude finishes, then you restart automatically to apply "
+        "it (restart='no' to skip). mode='status' for running jobs. Use for "
+        "'develop/build/add ... to yourself'."
     ),
     parameters=_SCHEMA,
-    timeout_seconds=120.0,
+    timeout_seconds=30.0,
 )
 def self_develop(arguments: Mapping[str, Any], context: ToolContext) -> ToolResult:
     mode = str(arguments.get("mode") or "").strip().lower()
     goal = str(arguments.get("goal") or "").strip()
+    restart = _wants_restart(arguments)
+
+    if mode == "status":
+        return ToolResult.ok(claude_code.describe_jobs())
     if not goal:
         return ToolResult.failure("What is the goal? I need to know what to build.")
 
-    if mode == "improve":
+    if mode == "new_tool":
+        name = re.sub(r"[^a-z0-9_]", "_", str(arguments.get("name") or "").strip().lower())
+        name = name.strip("_")
+        if not name:
+            return ToolResult.failure("What should the new tool be called? I need a name.")
+        exact, similar = _existing_match(name)
+        if exact:
+            return ToolResult.ok(
+                f"A tool called {exact} already exists - nothing to build. Say "
+                f"'how does {exact} work?' to hear what it does, or give the new "
+                "tool a different name if it is really something else."
+            )
+        force = str(arguments.get("force") or "").strip().lower() in ("yes", "true")
+        if similar and not force:
+            return ToolResult.ok(
+                f"No tool called {name} exists, but this looks close to what you "
+                f"already have: {', '.join(similar)}. I have not started anything. "
+                "If you want it built anyway, say so and I will go ahead."
+            )
+        what = f"the new {name} tool"
+        task = (
+            f"Build a NEW tool slice named '{name}' at src/muharraqi/tools/{name}/ "
+            f"(with __init__.py and tool.py) that does this: {goal}\n"
+            "Give it a clear description the voice model can choose it by, an "
+            "honest failure path, and tests in a new or existing tests/ file. "
+            "Run the gate before finishing."
+        )
+    elif mode == "improve":
         spoken = str(arguments.get("path") or "").strip()
         if not spoken:
             return ToolResult.failure("Which file should I improve? I need its path.")
         try:
-            path = selfcode.guarded_path(spoken, must_exist=True)
+            target = selfcode.guarded_path(spoken, must_exist=True)
         except selfcode.SelfCodeError as exc:
             return ToolResult.failure(str(exc))
-        source = path.read_text(encoding="utf-8")
-        if len(source) > _MAX_SOURCE_CHARS:
-            return ToolResult.failure(
-                f"{spoken} is too large for me to rewrite safely in one pass."
-            )
-        context.log(f"self_develop: rewriting {spoken}")
-        prompt = (
-            f"{_CONVENTIONS}\n"
-            f"Rewrite the following file to achieve this goal: {goal}\n"
-            "Keep everything unrelated to the goal EXACTLY as it is. Return "
-            "ONLY the complete new file content - no explanations, no fences.\n"
-            f"--- {spoken} ---\n{source}"
+        relative = target.relative_to(selfcode.project_root()).as_posix()
+        what = f"the improvement to {target.name}"
+        task = (
+            f"Improve the file {relative} so that: {goal}\n"
+            "Keep everything unrelated to the goal exactly as it is, update or "
+            "add tests for the change, and run the gate before finishing."
         )
-        generated, error = generate_text(prompt)
-        if error:
-            return ToolResult.failure(f"Generation failed: {error}")
-        new_source = _clean(generated)
-        if len(new_source) < len(source) * 0.5:
-            return ToolResult.failure(
-                "The generated file is less than half the original's size - "
-                "that smells like a truncated generation, so I refused to "
-                "apply it. Nothing changed."
-            )
-        try:
-            outcome = selfcode.apply_change(path, new_source)
-        except selfcode.SelfCodeError as exc:
-            return ToolResult.failure(f"The generated code was rejected: {exc}.")
-        return ToolResult.ok(
-            f"Rewrote {spoken} toward the goal: {outcome}. It compiles but is "
-            "not yet proven - if anything misbehaves, say 'roll it back'."
+    else:
+        what = "the development task"
+        task = (
+            f"Carry out this development task in the project: {goal}\n"
+            "Run the gate before finishing."
         )
 
-    if mode == "new_tool":
-        raw_name = str(arguments.get("name") or "").strip().lower()
-        name = re.sub(r"[^a-z0-9_]", "_", raw_name).strip("_")
-        if not name or not name.isidentifier():
-            return ToolResult.failure("The new tool needs a valid snake_case name.")
-        slice_dir = f"src/muharraqi/tools/{name}"
-        try:
-            tool_path = selfcode.guarded_path(f"{slice_dir}/tool.py", must_exist=False)
-            init_path = selfcode.guarded_path(f"{slice_dir}/__init__.py", must_exist=False)
-        except selfcode.SelfCodeError as exc:
-            return ToolResult.failure(str(exc))
-        if tool_path.is_file():
-            return ToolResult.failure(
-                f"A tool called {name!r} already exists - improve it instead."
-            )
-        context.log(f"self_develop: generating new tool {name!r}")
-        prompt = (
-            f"{_CONVENTIONS}\n"
-            f"Write the complete content of src/muharraqi/tools/{name}/tool.py: "
-            f"a new tool named {name!r} that achieves this goal: {goal}\n"
-            "Return ONLY the file content - no explanations, no fences."
-        )
-        generated, error = generate_text(prompt)
-        if error:
-            return ToolResult.failure(f"Generation failed: {error}")
-        new_source = _clean(generated)
-        if "@tool(" not in new_source or "ToolResult" not in new_source:
-            return ToolResult.failure(
-                "The generated code is not a valid tool slice (no @tool "
-                "registration) - refused, nothing was written."
-            )
-        try:
-            selfcode.apply_change(init_path, "")
-            selfcode.apply_change(tool_path, new_source)
-        except selfcode.SelfCodeError as exc:
-            return ToolResult.failure(f"The generated tool was rejected: {exc}.")
-        return ToolResult.ok(
-            f"Created the {name!r} tool ({len(new_source.splitlines())} lines). "
-            "It compiles, but it is NOT active until a restart - say 'restart "
-            "yourself' to load it, and treat it as unproven until tried."
-        )
+    def on_done(outcome: claude_code.Outcome) -> None:
+        claude_code.finish(context.alert, outcome, what=what, restart=restart)
 
-    return ToolResult.failure(f"Unknown mode {mode!r}. Use 'improve' or 'new_tool'.")
+    try:
+        job = claude_code.start_job("develop", what, task, on_done)
+    except RuntimeError as exc:
+        return ToolResult.failure(str(exc))
+    context.log(f"self_develop: delegated {what} to Claude Code (job {job.id})")
+    tail = " and restart to apply it" if restart else ""
+    lead = f"No tool called {name} exists yet, so I am building it. " if mode == "new_tool" else ""
+    return ToolResult.ok(
+        f"{lead}Claude Code is on it - a terminal window just opened at the project and "
+        f"it is building {what}. I will tell you when it finishes{tail}."
+    )

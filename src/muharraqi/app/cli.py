@@ -16,6 +16,7 @@ import contextlib
 import logging
 import signal
 import sys
+import webbrowser
 
 from muharraqi import __version__
 from muharraqi.adapters.dashboard.hub import DashboardHub
@@ -69,6 +70,11 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
         help="Bind address for the dashboard. Use 0.0.0.0 to reach it from a phone.",
     )
     parser.add_argument("--dashboard-port", type=int, default=8765)
+    parser.add_argument(
+        "--no-browser",
+        action="store_true",
+        help="Do not open the dashboard in the browser automatically.",
+    )
     parser.add_argument(
         "--max-sessions",
         type=int,
@@ -158,7 +164,11 @@ def _run_offline(
         print("The scripted conversation replays until you stop it. Ctrl-C to quit.\n")
         # Looping keeps the page alive to look at; a two-session run would be
         # over before a browser finished loading.
-        asyncio.run(_run_with_dashboard(engine, hub, server, None))
+        asyncio.run(
+            _run_with_dashboard(
+                engine, hub, server, None, open_browser=not args.no_browser  # type: ignore[union-attr]
+            )
+        )
     else:
         print("Running the offline self-test (scripted backend, no hardware).\n")
         asyncio.run(_run_engine(engine, sessions))
@@ -192,6 +202,21 @@ def _run_offline(
     return 0 if healthy else 1
 
 
+#: Injectable seam so tests never open a real browser.
+_open_browser = webbrowser.open
+
+
+def _open_dashboard(server: DashboardServer) -> None:
+    """Open the dashboard in the default browser - so a restart (after Claude
+    Code finished a job, say) comes back ready to use, not as a link to click.
+    Best effort: a machine without a browser must not stop the assistant."""
+    try:
+        if _open_browser(server.url()):
+            print("  Opened the dashboard in your browser.\n")
+    except Exception as exc:  # noqa: BLE001 - a browser problem is not a voice problem
+        print(f"  (could not open the browser automatically: {exc})\n")
+
+
 def _announce_dashboard(server: DashboardServer, host: str) -> None:
     """Print the one link that grants access, and say why it is needed."""
     print("\n  Dashboard ready:")
@@ -206,6 +231,8 @@ async def _run_with_dashboard(
     hub: DashboardHub,
     server: DashboardServer,
     max_sessions: int | None,
+    *,
+    open_browser: bool = False,
 ) -> None:
     """Run the engine and the web server together, each ending with the other."""
     connect_dashboard(hub, engine)
@@ -217,6 +244,8 @@ async def _run_with_dashboard(
     await asyncio.sleep(0.3)
     if server_task.done() and server_task.exception() is not None:
         raise server_task.exception()  # type: ignore[misc]
+    if open_browser:
+        _open_dashboard(server)  # only once the port is really bound
     try:
         await _run_engine(engine, max_sessions)
     finally:
@@ -241,7 +270,11 @@ def _run_live(settings: Settings, args: argparse.Namespace) -> int:
         if hub is not None and server is not None:
             _announce_dashboard(server, args.dashboard_host)
             print("Muharraqi is listening. Press Ctrl-C to stop.\n")
-            asyncio.run(_run_with_dashboard(engine, hub, server, args.max_sessions))
+            asyncio.run(
+                _run_with_dashboard(
+                    engine, hub, server, args.max_sessions, open_browser=not args.no_browser
+                )
+            )
         else:
             print("Muharraqi is listening. Press Ctrl-C to stop.\n")
             asyncio.run(_run_engine(engine, args.max_sessions))

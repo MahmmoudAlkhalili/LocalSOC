@@ -21,6 +21,7 @@ from muharraqi.config.settings import API_KEY_ENV_VARS
 
 __all__ = [
     "GEMINI_POOL_ENV_VAR",
+    "GROQ_MODELS",
     "GROQ_POOL_ENV_VAR",
     "gemini_keys",
     "groq_keys",
@@ -28,6 +29,15 @@ __all__ = [
 
 GEMINI_POOL_ENV_VAR = "MUHARRAQI_GEMINI_API_KEYS"
 GROQ_POOL_ENV_VAR = "MUHARRAQI_GROQ_API_KEYS"
+
+#: Groq models to try, in order. Groq retires models without notice (the
+#: 70B Llama vanished overnight with a 404), so every Groq caller walks this
+#: list on "model not found" instead of dying with the first name.
+GROQ_MODELS: tuple[str, ...] = (
+    "openai/gpt-oss-120b",
+    "openai/gpt-oss-20b",
+    "qwen/qwen3.6-27b",
+)
 
 
 def _environment() -> Mapping[str, str]:

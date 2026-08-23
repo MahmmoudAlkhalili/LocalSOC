@@ -1,16 +1,22 @@
-"""Detect and repair the assistant's own runtime errors - with a memory of
-what it already tried, so it can never chase its own tail.
+"""Detect the assistant's own faults, and have Claude Code repair them.
 
-``scan`` reads the two places failures land (the log file's tracebacks and
-the failure ledger) and lists what is actually broken, newest first. ``fix``
-takes one traceback, reads the implicated source file, asks the API pool for
-a corrected file, and applies it through the selfcode airlock (backup,
-compile-check, rollback).
+Three actions, in the order the owner described them:
 
-**Loop protection is the heart of it.** Every healed signature (file + error
-line) is recorded with a count. The same error coming back after two heals
-means the model's fix does not hold - a third attempt would begin an
-infinite self-rewrite loop, so it is REFUSED with the honest advice that
+* ``scan`` - read the two places failures land (the log's tracebacks and
+  the failure ledger) and list what is actually broken, newest first.
+  Local, instant, no model.
+* ``check`` - run the full test suite in the background; if it is green and
+  the log is clean, say so; if anything fails, open a terminal at the
+  project and hand Claude Code the failures to fix.
+* ``fix`` - hand ONE scanned error (by signature or message fragment) to
+  Claude Code.
+
+In both delegating paths Claude runs the gate itself and ends with a
+``SUMMARY:`` line; the assistant speaks it and restarts to apply the repair.
+
+**Loop protection is kept from the first version.** Every healed signature
+is counted on disk; the same error coming back after two heals means the fix
+does not hold, and a third attempt is REFUSED with the honest advice that
 this one needs the owner and a real debugger.
 """
 
@@ -19,26 +25,32 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import subprocess
+import sys
+import threading
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
 from muharraqi.config.paths import resolve_paths
 from muharraqi.core.tools import ToolResult
-from muharraqi.tools import selfcode
-from muharraqi.tools.api_pool import generate_text
+from muharraqi.tools import claude_code, selfcode
 from muharraqi.tools.context import ToolContext
 from muharraqi.tools.registry import tool
 
 _LOG_TAIL_BYTES = 60_000
-_MAX_SOURCE_CHARS = 24_000
 _MAX_HEALS_PER_SIGNATURE = 2
+_TEST_TIMEOUT_S = 600
+_FAILURE_LINE_RE = re.compile(r"^(FAILED|ERROR) (\S+)", re.MULTILINE)
 
 _TRACE_RE = re.compile(
     r'File "(?P<file>[^"]*muharraqi[^"]*)", line (?P<line>\d+).*?\n'
     r"(?P<error>\w+(?:Error|Exception|Warning)[^\n]*)",
     re.DOTALL,
 )
+
+
+# ── the heal ledger (loop protection) ────────────────────────────────────────
 
 
 def _healed_path() -> Path:
@@ -53,6 +65,7 @@ def _healed_counts() -> dict[str, int]:
     except (OSError, json.JSONDecodeError, ValueError):
         return {}
 
+
 def _record_heal(signature: str) -> None:
     counts = _healed_counts()
     counts[signature] = counts.get(signature, 0) + 1
@@ -64,6 +77,21 @@ def _record_heal(signature: str) -> None:
 def _signature(file: str, error: str) -> str:
     digest = hashlib.sha1(f"{file}|{error[:120]}".encode()).hexdigest()
     return digest[:16]
+
+
+def _refusal(signature: str) -> str | None:
+    """The loop-protection sentence, or None when another attempt is allowed."""
+    healed = _healed_counts().get(signature, 0)
+    if healed < _MAX_HEALS_PER_SIGNATURE:
+        return None
+    return (
+        f"REFUSED: I already had this exact problem healed {healed} times and it "
+        "keeps coming back - the fix does not hold. This one needs you and a real "
+        "debugger, sir, not a third attempt."
+    )
+
+
+# ── finding faults ───────────────────────────────────────────────────────────
 
 
 def _log_tail() -> str:
@@ -100,18 +128,101 @@ def _to_project_path(raw_file: str) -> str | None:
         return None
 
 
+def _run_tests() -> tuple[bool, str]:
+    """(all green?, output tail). Injectable seam for tests."""
+    try:
+        completed = subprocess.run(
+            [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider"],
+            cwd=str(selfcode.project_root()),
+            capture_output=True,
+            text=True,
+            timeout=_TEST_TIMEOUT_S,
+        )
+    except subprocess.TimeoutExpired:
+        return False, "the test suite did not finish within ten minutes"
+    output = (completed.stdout or "") + (completed.stderr or "")
+    return completed.returncode == 0, output[-4000:]
+
+
+def _failed_tests(output: str) -> list[str]:
+    return sorted({match.group(2) for match in _FAILURE_LINE_RE.finditer(output)})
+
+
+# ── delegating to Claude ─────────────────────────────────────────────────────
+
+
+def _delegate(context: ToolContext, what: str, task: str, signature: str) -> str | None:
+    """Start the Claude job; returns an error sentence or None."""
+
+    def on_done(outcome: claude_code.Outcome) -> None:
+        claude_code.finish(context.alert, outcome, what=what, restart=True)
+
+    try:
+        claude_code.start_job("heal", what, task, on_done)
+    except RuntimeError as exc:
+        return str(exc)
+    _record_heal(signature)
+    return None
+
+
+def _check_in_background(context: ToolContext) -> None:
+    """The 'check' action's body: tests, then Claude if anything is red."""
+    green, output = _run_tests()
+    traces = _recent_tracebacks()
+    if green and not traces:
+        context.alert("[SYSTEM_ALERT] Health check done: every test passes and the log is clean.")
+        return
+
+    failed = _failed_tests(output)
+    signature = _signature("suite", "|".join(failed) or output[-200:])
+    refusal = _refusal(signature)
+    if refusal:
+        context.alert(f"[SYSTEM_ALERT] Health check found failures, but {refusal}")
+        return
+
+    problems: list[str] = []
+    if not green:
+        problems.append(
+            f"The test suite is RED. Failing: {', '.join(failed) or 'see output'}.\n"
+            f"Output tail:\n{output}"
+        )
+    for trace in traces[:5]:
+        problems.append(
+            f"Runtime error in the log: {trace['error']} at line {trace['line']} "
+            f"of {trace['file']}"
+        )
+    what = "the health-check repairs"
+    task = (
+        "Repair the following faults in the project. Fix CAUSES, never weaken or "
+        "delete tests to make them pass, change nothing unrelated, and run the "
+        "gate before finishing.\n\n" + "\n\n".join(problems)
+    )
+    error = _delegate(context, what, task, signature)
+    if error:
+        context.alert(f"[SYSTEM_ALERT] Health check found failures but could not delegate: {error}")
+        return
+    context.alert(
+        "[SYSTEM_ALERT] Health check found failures - Claude Code is fixing them in a "
+        "terminal window now; I will report when it confirms."
+    )
+
+
 _SCHEMA = {
     "type": "OBJECT",
     "properties": {
         "action": {
             "type": "STRING",
-            "description": "'scan' for recent runtime errors, or 'fix' one of them.",
+            "description": (
+                "'scan' lists recent errors; 'check' runs the whole test suite and "
+                "hands any failure to Claude Code; 'fix' hands one scanned error to "
+                "Claude Code."
+            ),
         },
         "target": {
             "type": "STRING",
             "description": (
-                "For fix: the error's signature from scan, or a distinctive "
-                "part of its message."
+                "For fix: the error's signature from scan, or a distinctive part "
+                "of its message."
             ),
         },
     },
@@ -122,15 +233,16 @@ _SCHEMA = {
 @tool(
     name="self_heal",
     description=(
-        "Detect and repair your own runtime errors. action='scan' lists "
-        "recent tracebacks from the log plus the failure ledger. action='fix' "
-        "repairs one (by signature or message fragment): the fix is compile-"
-        "checked with automatic rollback and needs a restart if the module is "
-        "loaded. An error already healed twice is REFUSED - a recurring error "
-        "means the automatic fix does not hold and Ahmed must look himself."
+        "Detect and repair your own faults. action='scan' lists recent "
+        "tracebacks from the log plus the failure ledger (instant). "
+        "action='check' runs the full test suite in the background and, if "
+        "anything fails, opens Claude Code in a terminal to fix it, then "
+        "restarts once it confirms. action='fix' hands one scanned error to "
+        "Claude Code the same way. An error already healed twice is REFUSED - "
+        "a recurring error means the fix does not hold and Ahmed must look."
     ),
     parameters=_SCHEMA,
-    timeout_seconds=120.0,
+    timeout_seconds=30.0,
 )
 def self_heal(arguments: Mapping[str, Any], context: ToolContext) -> ToolResult:
     action = str(arguments.get("action") or "").strip().lower()
@@ -152,10 +264,19 @@ def self_heal(arguments: Mapping[str, Any], context: ToolContext) -> ToolResult:
                 f"{Path(trace['file']).name} line {trace['line']}{note}"
             )
         if ledger:
-            parts.append(
-                "ledger: " + "; ".join(str(e.get("what", "?")) for e in ledger)
-            )
+            parts.append("ledger: " + "; ".join(str(e.get("what", "?")) for e in ledger))
         return ToolResult.ok(f"{len(traces)} distinct error(s). " + " | ".join(parts))
+
+    if action == "check":
+        if not claude_code.find_claude():
+            return ToolResult.failure(claude_code.INSTALL_HINT)
+        threading.Thread(
+            target=_check_in_background, args=(context,), name="self-heal-check", daemon=True
+        ).start()
+        return ToolResult.ok(
+            "Running the whole test suite in the background now - a few minutes. "
+            "I will tell you the result, and hand any failure to Claude Code."
+        )
 
     if action == "fix":
         wanted = str(arguments.get("target") or "").strip().lower()
@@ -174,59 +295,31 @@ def self_heal(arguments: Mapping[str, Any], context: ToolContext) -> ToolResult:
                 f"No recent error matches {wanted!r} - run scan first and use "
                 "what it reports."
             )
-
-        healed_before = _healed_counts().get(chosen["signature"], 0)
-        if healed_before >= _MAX_HEALS_PER_SIGNATURE:
-            return ToolResult.failure(
-                f"REFUSED: I already healed this exact error {healed_before} "
-                "times and it keeps coming back - my fix does not hold. This "
-                "one needs you and a real debugger, sir, not a third guess."
-            )
-
+        refusal = _refusal(chosen["signature"])
+        if refusal:
+            return ToolResult.failure(refusal)
         relative = _to_project_path(chosen["file"])
         if relative is None:
             return ToolResult.failure(
                 f"That error is in {Path(chosen['file']).name}, which is outside "
                 "my own code - I only heal myself."
             )
-        try:
-            path = selfcode.guarded_path(relative, must_exist=True)
-        except selfcode.SelfCodeError as exc:
-            return ToolResult.failure(str(exc))
-        source = path.read_text(encoding="utf-8")
-        if len(source) > _MAX_SOURCE_CHARS:
-            return ToolResult.failure(f"{relative} is too large to heal in one pass.")
-
-        context.log(f"self_heal: fixing {chosen['error'][:60]} in {relative}")
-        prompt = (
-            "You are repairing a Python file in a strictly-typed project "
-            "(3.11, line length <= 100). This runtime error occurred:\n"
+        what = f"the {chosen['error'].split(':')[0]} in {Path(relative).name}"
+        task = (
+            f"This runtime error occurred in the running assistant:\n"
             f"  {chosen['error']}\n  at line {chosen['line']} of {relative}\n"
-            "Fix the CAUSE of that error, change nothing unrelated, and "
-            "return ONLY the complete corrected file - no explanations, no "
-            f"fences.\n--- {relative} ---\n{source}"
+            "Find and fix the CAUSE (not just the symptom), add a regression test, "
+            "change nothing unrelated, and run the gate before finishing."
         )
-        generated, error = generate_text(prompt)
+        context.log(f"self_heal: delegating {what} to Claude Code")
+        error = _delegate(context, what, task, chosen["signature"])
         if error:
-            return ToolResult.failure(f"Could not generate a fix: {error}")
-        cleaned = generated.strip()
-        cleaned = re.sub(r"^```[a-zA-Z]*\r?\n?", "", cleaned)
-        cleaned = re.sub(r"\r?\n?```$", "", cleaned).strip() + "\n"
-        if len(cleaned) < len(source) * 0.5:
-            return ToolResult.failure(
-                "The generated fix lost more than half the file - refused as "
-                "a truncated generation. Nothing changed."
-            )
-        try:
-            outcome = selfcode.apply_change(path, cleaned)
-        except selfcode.SelfCodeError as exc:
-            return ToolResult.failure(f"The generated fix was rejected: {exc}.")
-        _record_heal(chosen["signature"])
-        attempt = healed_before + 1
+            return ToolResult.failure(error)
+        attempt = _healed_counts().get(chosen["signature"], 0)
         return ToolResult.ok(
-            f"Healed attempt {attempt}/{_MAX_HEALS_PER_SIGNATURE} for "
-            f"{chosen['error'][:60]!r} in {relative}: {outcome}. If it returns "
-            "again after that, I will stop and hand it to you."
+            f"Claude Code is fixing {what} in a terminal window now (attempt "
+            f"{attempt}/{_MAX_HEALS_PER_SIGNATURE}). I will tell you when it confirms, "
+            "then restart to apply it."
         )
 
-    return ToolResult.failure(f"Unknown action {action!r}. Use 'scan' or 'fix'.")
+    return ToolResult.failure(f"Unknown action {action!r}. Use 'scan', 'check', or 'fix'.")
