@@ -687,3 +687,113 @@ def test_proactive_stays_silent_when_disabled() -> None:
     asyncio.run(engine.run(max_sessions=1))
 
     assert not any("[PROACTIVE_CHECK]" in text for text in client.sessions[0].text_sent)
+
+
+# ── push-to-talk ─────────────────────────────────────────────────────────────
+
+
+def _ptt_engine(
+    client: ScriptedClient, presenter: RecordingPresenter, *, idle_close: float = 0.4
+) -> ConversationEngine:
+    """Real clock on purpose: push-to-talk is about wall-time quiet."""
+    return ConversationEngine(
+        client=client,
+        audio_source=SilentSource(block_frames=256, max_chunks=400),
+        audio_sink=CapturingSink(),
+        presenter=presenter,
+        registry=ToolRegistry(),
+        session_config=SessionConfig(model="test-model", system_instruction="Be brief."),
+        backoff_policy=BackoffPolicy(initial_seconds=0.05, max_seconds=0.1, jitter_ratio=0.0),
+        push_to_talk=True,
+        idle_close_seconds=idle_close,
+    )
+
+
+async def _until(condition, timeout: float = 4.0) -> None:  # type: ignore[no-untyped-def]
+    deadline = asyncio.get_running_loop().time() + timeout
+    while not condition():
+        if asyncio.get_running_loop().time() > deadline:
+            raise AssertionError("condition never became true")
+        await asyncio.sleep(0.02)
+
+
+def test_push_to_talk_connects_on_press_sends_on_release_and_idles_out(
+    monkeypatch,  # type: ignore[no-untyped-def]
+) -> None:
+    """The owner's rule: nothing open until the key is held; the turn closes
+    when it is released; the session closes after quiet - even when the model
+    never answers (the reply grace, shortened here, must not pin it open)."""
+    from muharraqi.kernel import engine as engine_module
+
+    monkeypatch.setattr(engine_module, "_REPLY_GRACE_S", 0.3)
+    presenter = RecordingPresenter()
+    client = ScriptedClient([[], []], linger_seconds=3.0)
+    engine = _ptt_engine(client, presenter)
+
+    async def scenario() -> None:
+        runner = asyncio.create_task(engine.run())
+        await asyncio.sleep(0.15)
+        assert client.connect_attempts == 0, "no key, no connection"
+        assert engine.state is ConversationState.IDLE
+
+        engine.press_to_talk()
+        await _until(lambda: engine._session is not None)
+        session = client.sessions[0]
+        await _until(lambda: len(session.audio_sent) > 0)  # microphone open, streaming
+
+        engine.release_to_talk()
+        await _until(lambda: session.audio_turns_ended == 1)  # the turn was closed
+
+        await _until(lambda: engine._session is None and engine.state is ConversationState.IDLE)
+        assert client.connect_attempts == 1, "idle close must not reconnect"
+
+        engine.request_stop()
+        await asyncio.wait_for(runner, timeout=3.0)
+
+    asyncio.run(scenario())
+    assert any("closing the session" in n for n in presenter.notices)
+
+
+def test_speech_during_the_connect_handshake_is_buffered_not_lost() -> None:
+    from contextlib import asynccontextmanager
+
+    class SlowConnect(ScriptedClient):
+        @asynccontextmanager
+        async def connect(self, config):  # type: ignore[no-untyped-def,override]
+            await asyncio.sleep(0.3)  # the real service takes a moment
+            async with super().connect(config) as session:
+                yield session
+
+    client = SlowConnect([[]], linger_seconds=3.0)
+    engine = _ptt_engine(client, RecordingPresenter())
+
+    async def scenario() -> None:
+        runner = asyncio.create_task(engine.run())
+        await asyncio.sleep(0.05)
+        engine.press_to_talk()
+        await asyncio.sleep(0.15)      # talking while still connecting
+        engine.release_to_talk()       # ...and done before it connected
+        await _until(lambda: client.sessions and client.sessions[0].audio_turns_ended == 1)
+        session = client.sessions[0]
+        assert len(session.audio_sent) > 0, "buffered speech must reach the session"
+        engine.request_stop()
+        await asyncio.wait_for(runner, timeout=3.0)
+
+    asyncio.run(scenario())
+
+
+def test_a_reminder_wakes_a_session_in_push_to_talk_mode() -> None:
+    client = ScriptedClient([[]], linger_seconds=3.0)
+    engine = _ptt_engine(client, RecordingPresenter())
+
+    async def scenario() -> None:
+        runner = asyncio.create_task(engine.run())
+        await asyncio.sleep(0.1)
+        assert client.connect_attempts == 0
+        engine.post_system_message("[SYSTEM_ALERT] Reminder: call Ali")
+        await _until(lambda: client.sessions and client.sessions[0].text_sent)
+        assert "call Ali" in client.sessions[0].text_sent[0]
+        engine.request_stop()
+        await asyncio.wait_for(runner, timeout=3.0)
+
+    asyncio.run(scenario())

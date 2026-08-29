@@ -31,6 +31,10 @@ class JournalPresenter:
             journal.append_line("user", text, root=self._root)
 
     def assistant_said(self, text: str) -> None:
+        # A leaked "silent plan" is not conversation; journalling it would
+        # teach the next session to leak again (seen live). Drop it here.
+        if journal.is_narration(text):
+            return
         with contextlib.suppress(Exception):
             journal.append_line("muharraqi", text, root=self._root)
 

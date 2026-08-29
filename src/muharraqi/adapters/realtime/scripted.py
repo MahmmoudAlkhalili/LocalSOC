@@ -95,8 +95,13 @@ class ScriptedClient:
         failure: BaseException | None = None,
         gap_seconds: float = 0.0,
         linger_seconds: float = 0.0,
+        loop: bool = False,
     ) -> None:
         self._scenes = list(scenes)
+        #: Replay the scenes from the top once exhausted, instead of serving
+        #: silent sessions that only ever drop. What `--offline --dashboard`
+        #: needs: a conversation to look at for as long as the page is open.
+        self._loop = loop
         self._end_each_with = end_each_with
         self._connect_failures = connect_failures
         self._failure = failure or ConnectionError("scripted connection failure")
@@ -116,6 +121,8 @@ class ScriptedClient:
             raise self._failure
 
         index = len(self.sessions)
+        if self._loop and self._scenes:
+            index %= len(self._scenes)
         if index >= len(self._scenes):
             # Scenes exhausted: stay open but silent, so the engine's own stop
             # condition decides when to finish rather than a scripted accident.

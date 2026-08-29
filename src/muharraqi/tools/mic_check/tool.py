@@ -49,9 +49,12 @@ def _probe_level(sounddevice: Any) -> str:
     peak = max((abs(sample) for sample in samples), default=0) / 32768.0
     if peak < _SILENCE_THRESHOLD:
         return (
-            f"live capture delivers SILENCE (peak {peak * 100:.2f}% of full scale) - "
-            "the microphone is muted, disconnected, or blocked by Windows privacy "
-            "settings (Settings > Privacy > Microphone)"
+            f"live capture heard silence during a {_PROBE_SECONDS:.1f}s probe (peak "
+            f"{peak * 100:.2f}% of full scale). That is NORMAL if nobody was speaking "
+            "at that instant - in push-to-talk mode the user only speaks while holding "
+            "the key. Only if they were speaking does it mean the microphone is muted, "
+            "disconnected, or blocked by Windows privacy settings "
+            "(Settings > Privacy > Microphone). Do not claim a fault you did not verify"
         )
     return (
         f"live capture shows signal (peak {peak * 100:.0f}% of full scale) - "

@@ -18,7 +18,7 @@ from typing import Any
 
 from muharraqi.config.paths import resolve_paths
 
-__all__ = ["append_line", "journal_path", "recent_context", "tail_entries"]
+__all__ = ["append_line", "is_narration", "journal_path", "recent_context", "tail_entries"]
 
 _lock = threading.Lock()
 
@@ -29,6 +29,21 @@ _TAIL_BYTES = 64 * 1024
 
 def journal_path(root: Path | None = None) -> Path:
     return resolve_paths(root).state_dir / "journal.jsonl"
+
+
+def is_narration(text: str) -> bool:
+    """A line that is the assistant narrating its own plan, not conversation.
+
+    Seen live: the audio model has no private channel, so a "silent plan" it
+    was told to form came out as speech - and once journalled, the injected
+    tail taught it to keep doing so. Such lines are memory poison: never
+    written, and never read back even if one slipped in.
+    """
+    stripped = text.lstrip()
+    if stripped.startswith("🧠"):
+        return True
+    lowered = stripped.lower()
+    return lowered.startswith("silent plan") or "silent plan:" in lowered[:40]
 
 
 def append_line(speaker: str, text: str, *, root: Path | None = None) -> None:
@@ -76,6 +91,8 @@ def tail_entries(root: Path | None = None, *, max_bytes: int = _TAIL_BYTES) -> l
         except json.JSONDecodeError:
             continue
         if isinstance(loaded, dict) and loaded.get("text"):
+            if is_narration(str(loaded["text"])):
+                continue  # never let a leaked plan teach the next session to leak
             entries.append(loaded)
     return entries
 

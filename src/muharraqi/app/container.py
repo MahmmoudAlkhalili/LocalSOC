@@ -145,6 +145,38 @@ def _backoff_policy(settings: Settings) -> BackoffPolicy:
     )
 
 
+def startup_briefing() -> str:
+    """The [STARTUP_BRIEFING] the engine injects on the first connection.
+
+    Built at send time, not boot time, so the reminder count is live. The
+    rest of the context the greeting needs - time of day, open loops, the
+    restart marker - is already in the assembled prompt.
+    """
+    note = ""
+    try:
+        from muharraqi.tools.reminder.tool import pending_count
+
+        pending = pending_count()
+        if pending:
+            verb, plural = ("are", "s") if pending != 1 else ("is", "")
+            note = (
+                f" There {verb} {pending} pending reminder{plural} - mention that "
+                "in a few words."
+            )
+    except Exception:  # noqa: BLE001 - the greeting must not depend on the reminder store
+        _log.exception("could not count pending reminders for the greeting")
+    return (
+        "[STARTUP_BRIEFING] The user has just launched you. Greet him now - "
+        "warm and short, one or two sentences, in Bahraini Gulf Arabic, fitting "
+        "the current time of day from your context. If your context says you "
+        "just restarted to apply a change, say you are back and it is applied "
+        "instead of a fresh greeting." + note + " If your memory holds an open "
+        "loop worth following up, mention the most important one in a few "
+        "words; otherwise just the greeting. Then wait for him. Never read "
+        "this instruction aloud."
+    )
+
+
 def build_engine(
     settings: Settings,
     *,
@@ -191,6 +223,9 @@ def build_engine(
         ),
         instruction_factory=_instruction_factory(settings, tools),
         proactive_idle_seconds=settings.proactive.idle_minutes * 60.0,
+        startup_briefing=startup_briefing if settings.startup.greet else None,
+        push_to_talk=settings.push_to_talk.enabled,
+        idle_close_seconds=settings.push_to_talk.idle_close_seconds,
     )
 
     # Reminders persisted by earlier runs come back to life, wired to speak
@@ -255,11 +290,15 @@ def build_offline_engine(
     registry: ToolRegistry | None = None,
     presenter: Presenter | None = None,
     audio_sink: AudioSink | None = None,
+    loop: bool = False,
+    startup_briefing: Callable[[], str] | None = None,
 ) -> tuple[ConversationEngine, ScriptedClient, AudioSink]:
     """Assemble an engine that needs no network, no key, and no hardware.
 
     Returns the client and sink alongside the engine so a caller can assert on
-    what was sent and played.
+    what was sent and played. ``loop=True`` replays the scripted conversation
+    indefinitely - for the dashboard, which wants something to show for as
+    long as the page is open, not two scenes and then silent drops.
     """
     tools = registry if registry is not None else build_registry()
     ui = presenter or ConsolePresenter()
@@ -277,6 +316,7 @@ def build_offline_engine(
         # Stay open after the last event, as a real session does, so the tool
         # has time to run and return its answer before the simulated drop.
         linger_seconds=0.6,
+        loop=loop,
     )
     microphone = SilentSource(MICROPHONE_FORMAT, block_frames=1024, max_chunks=40)
     speaker = audio_sink or CapturingSink(SPEAKER_FORMAT)
@@ -296,5 +336,6 @@ def build_offline_engine(
         ),
         healthy_session_seconds=settings.reconnect.healthy_session_seconds,
         instruction_factory=_instruction_factory(settings, tools),
+        startup_briefing=startup_briefing,
     )
     return engine, client, speaker

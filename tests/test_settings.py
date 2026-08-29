@@ -119,3 +119,24 @@ def test_paths_are_derived_from_one_root(tmp_path: Path) -> None:
     # Everything stays under the single root, so state can be wiped wholesale.
     for path in (paths.config_dir, paths.logs_dir, paths.state_dir):
         assert str(path).startswith(str(paths.root))
+
+
+def test_the_startup_greeting_is_on_by_default_and_can_be_switched_off(tmp_path: Path) -> None:
+    assert load_settings(data_root=tmp_path, environ={}).startup.greet is True
+
+    paths = resolve_paths(tmp_path)
+    _write(paths.settings_file, {"startup": {"greet": False}})
+    assert load_settings(data_root=tmp_path, environ={}).startup.greet is False
+
+
+def test_push_to_talk_defaults_and_override(tmp_path: Path) -> None:
+    settings = load_settings(data_root=tmp_path, environ={})
+    assert settings.push_to_talk.enabled is True
+    assert settings.push_to_talk.hotkey == "ctrl+alt"
+    assert settings.push_to_talk.idle_close_seconds == 30.0
+
+    paths = resolve_paths(tmp_path)
+    _write(paths.settings_file, {"push_to_talk": {"enabled": False, "hotkey": "f9"}})
+    settings = load_settings(data_root=tmp_path, environ={})
+    assert settings.push_to_talk.enabled is False
+    assert settings.push_to_talk.hotkey == "f9"

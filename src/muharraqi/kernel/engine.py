@@ -73,6 +73,16 @@ _UPLINK_CHUNK_MS = 64
 # instant playback ends still lets the tail of the assistant's own sentence
 # back in - which is exactly the bite the gate exists to prevent.
 _ECHO_TAIL_S = 0.6
+#: How long after the first connection opens before the greeting is sent -
+#: enough for the session to settle, short enough to feel like "he noticed".
+_BRIEFING_DELAY_S = 0.5
+#: Push-to-talk: how long a session may sit in THINKING with no reply before
+#: the idle watcher treats it as quiet. A model that has not answered in this
+#: long is not going to; the session must not stay open on its promise.
+_REPLY_GRACE_S = 15.0
+#: Push-to-talk: speech buffered while a session is still connecting.
+#: 16 kHz s16 mono is 32 KB/s, so this is roughly fifteen seconds of talking.
+_PTT_BUFFER_LIMIT = 15 * 32_000
 
 
 class SystemClock:
@@ -126,6 +136,9 @@ class ConversationEngine:
         suppress_microphone_while_speaking: bool = True,
         instruction_factory: Callable[[], str] | None = None,
         proactive_idle_seconds: float = 0.0,
+        startup_briefing: Callable[[], str] | None = None,
+        push_to_talk: bool = False,
+        idle_close_seconds: float = 30.0,
     ) -> None:
         self._client = client
         self._audio_source = audio_source
@@ -172,6 +185,29 @@ class ConversationEngine:
         self._proactive_idle_s = proactive_idle_seconds
         self._last_activity = 0.0
         self._proactive_armed = False
+
+        # The greeting: a [STARTUP_BRIEFING] injected once, on the first
+        # connection of a run, so the assistant speaks first when launched.
+        # Never on reconnects - "Reconnected" is not "Good morning".
+        self._startup_briefing = startup_briefing
+        self._briefed = False
+
+        # Push-to-talk. The microphone is open ONLY while the key is held, and
+        # a session exists ONLY while there is something to say: it is opened
+        # on the first press (or by a typed message, a dashboard clip, or a
+        # reminder that must be spoken) and closed again after
+        # ``idle_close_seconds`` of quiet. Speech that starts during the
+        # connect handshake is buffered, not lost.
+        self._ptt = push_to_talk
+        self._idle_close_s = idle_close_seconds
+        self._ptt_held = False
+        self._ptt_pressed = asyncio.Event()   # set while the key is down
+        self._wake = asyncio.Event()          # "open a session now"
+        self._ptt_buffer: list[bytes] = []
+        self._ptt_buffered_bytes = 0
+        self._ptt_release_pending = False
+        self._last_output = 0.0
+        self._ptt_task: asyncio.Task[None] | None = None
 
     # -------------------------------------------------------- microphone gate
 
@@ -242,9 +278,17 @@ class ConversationEngine:
         # Startup counts as activity: a user who starts the assistant and goes
         # quiet deserves one check-in even before ever speaking.
         self._note_user_activity()
+        if self._ptt:
+            self._ptt_task = asyncio.ensure_future(self._pump_ptt_microphone())
+            # The greeting needs one session at launch; it idles out afterwards.
+            if self._startup_briefing is not None:
+                self._wake.set()
         try:
             while not self._stop.is_set():
                 if max_sessions is not None and self._sessions_started >= max_sessions:
+                    break
+
+                if self._ptt and not await self._wait_for_wake():
                     break
 
                 started_at = self._clock.monotonic()
@@ -268,8 +312,10 @@ class ConversationEngine:
                 except Exception as exc:  # noqa: BLE001 - drops are routine here
                     cause = _root_cause(exc)
                     _log.warning("session ended: %s: %s", type(cause).__name__, cause)
+                    dropped = True
                 else:
                     _log.info("session closed cleanly")
+                    dropped = False
 
                 if self._stop.is_set():
                     break
@@ -282,12 +328,60 @@ class ConversationEngine:
                 if max_sessions is not None and self._sessions_started >= max_sessions:
                     break
 
+                if self._ptt:
+                    # A clean close is the idle timeout doing its job: go back
+                    # to waiting for the key. A drop mid-conversation should
+                    # reconnect, so the user is not left talking to nothing.
+                    if dropped and self._recently_active():
+                        self._wake.set()
+                    else:
+                        continue
+
                 delay = self._backoff.next_delay()
                 self._set_state(ConversationState.RECONNECTING)
                 self._presenter.notice(f"Reconnecting in {delay:.1f}s...")
                 await self._clock.sleep(delay)
         finally:
+            if self._ptt_task is not None:
+                await cancel_and_wait(self._ptt_task)
             self._set_state(ConversationState.STOPPED)
+
+    def _recently_active(self) -> bool:
+        quiet = self._clock.monotonic() - max(self._last_activity, self._last_output)
+        return quiet < self._idle_close_s
+
+    async def _wait_for_wake(self) -> bool:
+        """PTT: block until something needs a session. False when stopping."""
+        if self._wake.is_set():
+            self._wake.clear()
+            return True
+        self._set_state(ConversationState.IDLE)
+        waiter = asyncio.ensure_future(self._wake.wait())
+        stopper = asyncio.ensure_future(self._stop.wait())
+        try:
+            await asyncio.wait({waiter, stopper}, return_when=asyncio.FIRST_COMPLETED)
+        finally:
+            for pending in (waiter, stopper):
+                if not pending.done():
+                    pending.cancel()
+        if self._stop.is_set():
+            return False
+        self._wake.clear()
+        return True
+
+    async def _ensure_session(self, timeout: float = 12.0) -> RealtimeSession | None:
+        """The live session, opening one on demand in push-to-talk mode."""
+        if self._session is not None:
+            return self._session
+        if not self._ptt:
+            return None
+        self._wake.set()
+        deadline = self._clock.monotonic() + timeout
+        while self._session is None and self._clock.monotonic() < deadline:
+            if self._stop.is_set():
+                return None
+            await asyncio.sleep(0.05)
+        return self._session
 
     # ----------------------------------------------------------------- session
 
@@ -320,12 +414,21 @@ class ConversationEngine:
             self._presenter.notice("Connected.")
             self._set_state(ConversationState.LISTENING)
             self._session = session
+            self._last_output = self._clock.monotonic()
             try:
                 async with asyncio.TaskGroup() as group:
-                    group.create_task(self._pump_microphone(session), name="uplink")
+                    if self._ptt:
+                        # The microphone lives outside the session in PTT
+                        # mode; hand over whatever was said while connecting.
+                        await self._flush_ptt(session)
+                        group.create_task(self._watch_ptt_idle(), name="idle")
+                    else:
+                        group.create_task(self._pump_microphone(session), name="uplink")
                     group.create_task(self._pump_speaker(), name="playback")
                     group.create_task(self._pump_events(session, group), name="downlink")
                     group.create_task(self._pump_proactive(session), name="proactive")
+                    if self._startup_briefing is not None and not self._briefed:
+                        group.create_task(self._send_startup_briefing(), name="briefing")
             except BaseExceptionGroup as group_error:
                 # A task group always reports failures wrapped. Unwrap them, or
                 # the supervisor's transient/fatal handlers never match and a
@@ -363,6 +466,7 @@ class ConversationEngine:
                     # Queue went quiet: the assistant has finished talking.
                     if self._state is ConversationState.SPEAKING:
                         self._set_state(ConversationState.LISTENING)
+                        self._last_output = self._clock.monotonic()
                     continue
                 self._set_state(ConversationState.SPEAKING)
                 # Renewed per slice, so the gate stays shut for the whole
@@ -370,6 +474,142 @@ class ConversationEngine:
                 self._hold_microphone()
                 await self._audio_sink.write(chunk)
                 self._hold_microphone()
+
+    async def _send_startup_briefing(self) -> None:
+        """Speak first, once: the greeting the personality's protocol expects.
+
+        A short settle delay lets the session finish opening; the briefing
+        text is built at that moment (live reminder counts, restart marker).
+        A broken briefing must never take the session down with it.
+        """
+        await asyncio.sleep(_BRIEFING_DELAY_S)
+        if self._briefed or self._startup_briefing is None:
+            return
+        self._briefed = True
+        try:
+            text = self._startup_briefing()
+        except Exception:  # noqa: BLE001 - a greeting must never kill the session
+            _log.exception("startup briefing could not be built")
+            return
+        if text.strip():
+            await self._deliver_system_message(text)
+
+    # ----------------------------------------------------------- push-to-talk
+
+    def press_to_talk(self) -> None:
+        """The key went down. Thread-safe: called from the hotkey listener."""
+        self._from_any_thread(self._on_ptt_press)
+
+    def release_to_talk(self) -> None:
+        """The key came up. Thread-safe: called from the hotkey listener."""
+        self._from_any_thread(self._on_ptt_release)
+
+    def _from_any_thread(self, action: Callable[[], None]) -> None:
+        loop = self._loop
+        if loop is None or loop.is_closed():
+            return
+        with contextlib.suppress(RuntimeError):  # loop shutting down: a late key is meaningless
+            loop.call_soon_threadsafe(action)
+
+    def _on_ptt_press(self) -> None:
+        if self._ptt_held or self._stop.is_set():
+            return
+        self._ptt_held = True
+        self._ptt_release_pending = False
+        self._note_user_activity()
+        self._interrupt_for_ptt()
+        self._wake.set()
+        self._ptt_pressed.set()
+        self._presenter.notice("Push-to-talk: listening.")
+
+    def _on_ptt_release(self) -> None:
+        if not self._ptt_held:
+            return
+        self._ptt_held = False
+        self._ptt_pressed.clear()
+        self._presenter.notice("Push-to-talk: released.")
+
+    def _interrupt_for_ptt(self) -> None:
+        """Pressing the key while he talks means 'stop, my turn'."""
+        if self._state is ConversationState.SPEAKING:
+            self.interrupt()
+
+    async def _pump_ptt_microphone(self) -> None:
+        """PTT mode: the microphone is open ONLY while the key is held.
+
+        Lives for the whole run, outside any session, so speech that starts
+        during the connect handshake is buffered and handed over on connect
+        instead of being lost.
+        """
+        while not self._stop.is_set():
+            await self._ptt_pressed.wait()
+            try:
+                async with self._audio_source.stream() as frames:
+                    async for chunk in frames:
+                        if not self._ptt_held or self._stop.is_set():
+                            break
+                        await self._uplink_ptt(chunk)
+            except asyncio.CancelledError:
+                raise
+            except Exception:  # noqa: BLE001 - a device hiccup must not end push-to-talk
+                _log.exception("push-to-talk microphone failed; will retry on next press")
+                self._ptt_pressed.clear()
+                self._ptt_held = False
+                continue
+            await self._end_ptt_turn()
+
+    async def _uplink_ptt(self, chunk: bytes) -> None:
+        session = self._session
+        if session is None:
+            if self._ptt_buffered_bytes < _PTT_BUFFER_LIMIT:
+                self._ptt_buffer.append(chunk)
+                self._ptt_buffered_bytes += len(chunk)
+            return
+        await self._flush_ptt(session)
+        await session.send_audio(chunk)
+
+    async def _flush_ptt(self, session: RealtimeSession) -> None:
+        """Hand buffered speech to a freshly opened session, closing the turn
+        if the key was already released while we were still connecting."""
+        if self._ptt_buffer:
+            buffered, self._ptt_buffer, self._ptt_buffered_bytes = self._ptt_buffer, [], 0
+            for chunk in buffered:
+                await session.send_audio(chunk)
+        if self._ptt_release_pending:
+            self._ptt_release_pending = False
+            await session.end_audio_turn()
+            self._set_state(ConversationState.THINKING)
+
+    async def _end_ptt_turn(self) -> None:
+        """The key came up: the utterance is complete, let the model answer."""
+        session = self._session
+        if session is None:
+            self._ptt_release_pending = True  # closed on connect, by _flush_ptt
+            return
+        try:
+            await self._flush_ptt(session)
+            await session.end_audio_turn()
+            self._set_state(ConversationState.THINKING)
+        except Exception:  # noqa: BLE001 - the session supervisor owns failures
+            _log.exception("could not close the push-to-talk turn")
+        self._note_user_activity()
+
+    async def _watch_ptt_idle(self) -> None:
+        """Close the session after enough quiet: no key, no speech, no reply."""
+        interval = max(min(self._idle_close_s / 4, 1.0), 0.05)
+        while True:
+            await self._clock.sleep(interval)
+            if self._ptt_held or self._ptt_release_pending:
+                continue
+            if self._state is ConversationState.SPEAKING:
+                continue
+            if self._state is ConversationState.THINKING and (
+                self._clock.monotonic() - self._last_activity < _REPLY_GRACE_S
+            ):
+                continue  # a reply is on its way; give it a fair chance
+            if not self._recently_active():
+                self._presenter.notice("Quiet for a while - closing the session until you press.")
+                raise _SessionClosed
 
     def _note_user_activity(self) -> None:
         self._last_activity = self._clock.monotonic()
@@ -488,8 +728,10 @@ class ConversationEngine:
         can tell the user their message was not delivered. Silently dropping a
         command the user typed is worse than admitting the link is down.
         """
-        session = self._session
-        if session is None or not text.strip():
+        if not text.strip():
+            return False
+        session = await self._ensure_session()
+        if session is None:
             return False
         self._note_user_activity()
         self._set_state(ConversationState.THINKING)
@@ -526,10 +768,15 @@ class ConversationEngine:
         # Deliberately NOT send_text: that marks user activity, and a system
         # alert re-arming the proactive timer would make the assistant answer
         # its own check-ins forever.
-        session = self._session
-        if session is None or not text.strip():
+        if not text.strip():
+            return
+        # In push-to-talk mode a reminder must still be SPOKEN: wake a session
+        # for it. The idle watcher closes it again afterwards.
+        session = await self._ensure_session()
+        if session is None:
             self._presenter.notice(text)
             return
+        self._last_output = self._clock.monotonic()  # keep the session up for the reply
         try:
             await session.send_text(text, end_of_turn=True)
             self._set_state(ConversationState.THINKING)
@@ -549,8 +796,10 @@ class ConversationEngine:
         Returns ``False`` when there is no session to send to, so the caller
         can tell the user their recording was not delivered.
         """
-        session = self._session
-        if session is None or not pcm:
+        if not pcm:
+            return False
+        session = await self._ensure_session()
+        if session is None:
             return False
 
         chunk_bytes = self._base_config.input_format or MICROPHONE_FORMAT

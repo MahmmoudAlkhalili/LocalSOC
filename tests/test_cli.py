@@ -100,3 +100,54 @@ def test_no_browser_flag_parses() -> None:
 
     assert _parse_args(["--dashboard", "--no-browser"]).no_browser is True
     assert _parse_args(["--dashboard"]).no_browser is False
+
+
+def test_offline_dashboard_replays_the_scenes_instead_of_dropping_silently(
+    tmp_path: Path,
+) -> None:
+    """Seen live: after two scenes the scripted client served silent sessions that
+    only ever dropped, every 0.8 s, forever. With loop=True the scenes replay."""
+    settings = load_settings(data_root=tmp_path, environ={})
+    presenter = RecordingPresenter()
+    engine, client, _sink = build_offline_engine(
+        settings, registry=build_registry(), presenter=presenter, loop=True
+    )
+
+    asyncio.run(engine.run(max_sessions=5))
+
+    assert client.connect_attempts == 5
+    first_line = presenter.user_lines[0]
+    assert presenter.user_lines.count(first_line) >= 2, "the first scene must replay"
+
+
+def test_the_assistant_greets_on_the_first_connection_only(tmp_path: Path) -> None:
+    """The owner's rule: he speaks first when launched. A [STARTUP_BRIEFING] goes
+    into the first session; the reconnect after the scripted drop gets none."""
+    settings = load_settings(data_root=tmp_path, environ={})
+    engine, client, _sink = build_offline_engine(
+        settings,
+        registry=build_registry(),
+        presenter=RecordingPresenter(),
+        startup_briefing=lambda: "[STARTUP_BRIEFING] greet the user",
+    )
+
+    asyncio.run(engine.run(max_sessions=2))
+
+    assert client.connect_attempts == 2
+    first, second = client.sessions
+    assert any(t.startswith("[STARTUP_BRIEFING]") for t in first.text_sent)
+    assert not any(t.startswith("[STARTUP_BRIEFING]") for t in second.text_sent)
+
+
+def test_the_live_briefing_counts_pending_reminders(tmp_path: Path, monkeypatch) -> None:
+    from muharraqi.app import container
+    from muharraqi.tools.reminder import tool as reminder_module
+
+    monkeypatch.setenv("MUHARRAQI_DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(reminder_module, "_load", lambda root=None: [{"id": "a"}, {"id": "b"}])
+
+    text = container.startup_briefing()
+
+    assert text.startswith("[STARTUP_BRIEFING]")
+    assert "2 pending reminders" in text
+    assert "Never read this instruction aloud" in text

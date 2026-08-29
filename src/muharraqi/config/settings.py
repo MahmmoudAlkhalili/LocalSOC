@@ -79,6 +79,29 @@ class ProactiveSettings:
 
 
 @dataclass(frozen=True, slots=True)
+class PushToTalkSettings:
+    """Hold a key to talk; nothing is open otherwise."""
+
+    # When on, the microphone opens only while the hotkey is held, and a
+    # session exists only while there is something to say - it is opened on
+    # the first press and closed after idle_close_seconds of quiet.
+    enabled: bool = True
+    # The key combination to hold, in the `keyboard` library's syntax.
+    hotkey: str = "ctrl+alt"
+    # Seconds of quiet (no key, no reply in flight) before the session closes.
+    idle_close_seconds: float = 30.0
+
+
+@dataclass(frozen=True, slots=True)
+class StartupSettings:
+    """What happens the moment the assistant first connects."""
+
+    # Speak a greeting on the first connection of a run (never on
+    # reconnects): time of day, pending reminders, the top open loop.
+    greet: bool = True
+
+
+@dataclass(frozen=True, slots=True)
 class ReconnectSettings:
     """How the supervisor behaves when a session drops."""
 
@@ -100,6 +123,8 @@ class Settings:
     audio: AudioSettings = AudioSettings()
     reconnect: ReconnectSettings = ReconnectSettings()
     proactive: ProactiveSettings = ProactiveSettings()
+    startup: StartupSettings = StartupSettings()
+    push_to_talk: PushToTalkSettings = PushToTalkSettings()
     log_level: str = "INFO"
     paths: DataPaths | None = None
 
@@ -201,6 +226,8 @@ def load_settings(
         "audio": AudioSettings,
         "reconnect": ReconnectSettings,
         "proactive": ProactiveSettings,
+        "startup": StartupSettings,
+        "push_to_talk": PushToTalkSettings,
     }
     top_level_keys = {"log_level"}
     unknown = sorted(set(file_data) - set(section_types) - top_level_keys)
@@ -243,6 +270,8 @@ def load_settings(
         audio=sections["audio"],
         reconnect=sections["reconnect"],
         proactive=sections["proactive"],
+        startup=sections["startup"],
+        push_to_talk=sections["push_to_talk"],
         log_level=log_level,
         paths=paths,
     )

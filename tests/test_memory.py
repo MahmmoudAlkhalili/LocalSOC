@@ -254,3 +254,21 @@ def test_memory_flows_into_the_assembled_prompt(tmp_path: Path) -> None:
     assert assembled.text.index("WHAT YOU KNOW ABOUT THE USER") < assembled.text.index(
         "MUHARRAQI CORE PROTOCOL"
     )
+
+
+def test_a_leaked_silent_plan_is_never_journalled_nor_read_back(tmp_path: Path) -> None:
+    """Seen live: the audio model spoke its 'silent plan', the journal kept it,
+    the injected tail taught the next session to do it again. Poison, twice over."""
+    presenter = JournalPresenter(tmp_path)
+    presenter.assistant_said("🧠 Silent Plan:\nThe user asked X. I will use the mic_check tool.")
+    presenter.assistant_said("Silent plan: call the weather tool, then answer.")
+    presenter.assistant_said("It is 34 degrees in Muharraq, sir.")
+
+    entries = journal.tail_entries(tmp_path)
+    assert [e["text"] for e in entries] == ["It is 34 degrees in Muharraq, sir."]
+
+    # Even a line that slipped in by other means is filtered on the way out.
+    journal.append_line("muharraqi", "🧠 Silent Plan: sneaky", root=tmp_path)
+    assert all("Silent" not in e["text"] for e in journal.tail_entries(tmp_path))
+    context = journal.recent_context(root=tmp_path)
+    assert context is not None and "Silent" not in context

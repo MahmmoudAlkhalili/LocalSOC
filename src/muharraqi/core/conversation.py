@@ -38,6 +38,8 @@ class ConversationState(StrEnum):
     THINKING = "thinking"
     SPEAKING = "speaking"
     RECONNECTING = "reconnecting"
+    #: Push-to-talk: no session open, microphone closed, waiting for the key.
+    IDLE = "idle"
     STOPPED = "stopped"
 
 

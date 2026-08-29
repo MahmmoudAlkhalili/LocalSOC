@@ -59,6 +59,11 @@ def _save(entries: list[dict[str, Any]], root: Path | None = None) -> None:
     scratch.replace(path)
 
 
+def pending_count(root: Path | None = None) -> int:
+    """How many reminders are waiting - for the startup greeting."""
+    return len(_load(root))
+
+
 def _remove(reminder_id: str, root: Path | None = None) -> None:
     with _lock:
         _timers.pop(reminder_id, None)

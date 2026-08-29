@@ -21,6 +21,7 @@ import webbrowser
 from muharraqi import __version__
 from muharraqi.adapters.dashboard.hub import DashboardHub
 from muharraqi.adapters.dashboard.server import DashboardServer
+from muharraqi.adapters.hotkey import HotkeyListener, HotkeyUnavailable
 from muharraqi.adapters.presenter.console import ConsolePresenter
 from muharraqi.app.bootstrap import configure_logging
 from muharraqi.app.container import (
@@ -155,7 +156,11 @@ def _run_offline(
         hub, server = build_dashboard(host=args.dashboard_host, port=args.dashboard_port)
         presenter = with_dashboard(presenter, hub)
 
-    engine, client, sink = build_offline_engine(settings, presenter=presenter)
+    # With the dashboard attached the scripted conversation replays for as
+    # long as the page is open; without it, the two scenes run once and stop.
+    engine, client, sink = build_offline_engine(
+        settings, presenter=presenter, loop=hub is not None
+    )
     sessions = max_sessions if max_sessions is not None else 2
 
     if hub is not None and server is not None:
@@ -265,24 +270,55 @@ def _run_live(settings: Settings, args: argparse.Namespace) -> int:
         presenter = with_dashboard(presenter, hub)
 
     engine = build_engine(settings, presenter=presenter)
+    hotkey = _start_push_to_talk(settings, engine)
 
     try:
         if hub is not None and server is not None:
             _announce_dashboard(server, args.dashboard_host)
-            print("Muharraqi is listening. Press Ctrl-C to stop.\n")
+            print(_listening_line(settings))
             asyncio.run(
                 _run_with_dashboard(
                     engine, hub, server, args.max_sessions, open_browser=not args.no_browser
                 )
             )
         else:
-            print("Muharraqi is listening. Press Ctrl-C to stop.\n")
+            print(_listening_line(settings))
             asyncio.run(_run_engine(engine, args.max_sessions))
     finally:
+        if hotkey is not None:
+            hotkey.stop()
         # Sleep consolidation: distill this session's journal into an episode.
         # In a finally so Ctrl-C still consolidates before the process exits.
         _consolidate_session(settings)
     return 0
+
+
+def _listening_line(settings: Settings) -> str:
+    if settings.push_to_talk.enabled:
+        return (
+            f"Push-to-talk: hold {settings.push_to_talk.hotkey.upper()} to speak, let go "
+            "to send. Microphone and connection stay closed otherwise. Ctrl-C to stop.\n"
+        )
+    return "Muharraqi is listening. Press Ctrl-C to stop.\n"
+
+
+def _start_push_to_talk(settings: Settings, engine: ConversationEngine) -> HotkeyListener | None:
+    """Install the global hotkey, or say plainly why push-to-talk has no key."""
+    if not settings.push_to_talk.enabled:
+        return None
+    listener = HotkeyListener(
+        settings.push_to_talk.hotkey, engine.press_to_talk, engine.release_to_talk
+    )
+    try:
+        listener.start()
+    except HotkeyUnavailable as exc:
+        # The engine is already in push-to-talk mode: without the key there is
+        # no way to open the microphone, so say exactly that - never fall back
+        # to the always-open microphone the owner asked not to have.
+        print(f"  Push-to-talk hotkey NOT active: {exc}")
+        print("  Use the dashboard voice button, or install the extra and restart.\n")
+        return None
+    return listener
 
 
 def _consolidate_session(settings: Settings) -> None:

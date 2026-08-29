@@ -50,6 +50,8 @@ browser = ["playwright>=1.40"]
 # gives yt-dlp browser TLS impersonation - TikTok and friends block
 # non-browser connections without it.
 video = ["yt-dlp[default,curl-cffi]>=2024.4"]
+# Needed only for the global push-to-talk hotkey (hold Ctrl+Alt to talk).
+ptt = ["keyboard>=0.13.5"]
 dev = [
     "pytest>=8.0",
     "ruff>=0.5",

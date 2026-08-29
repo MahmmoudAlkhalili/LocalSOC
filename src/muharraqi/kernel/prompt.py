@@ -199,18 +199,20 @@ def step_journal_tail(ctx: PromptContext) -> str | None:
 
 
 def step_self_prompt_discipline(ctx: PromptContext) -> str:
-    """Carried from the old pipeline: how spoken orders become silent plans."""
+    """Carried from the old pipeline, with one hard-won correction: an audio
+    model has no private channel, so it is told to produce NO plan at all -
+    "plan silently" came out as speech the moment it was tried live."""
     return (
         "[SELF-PROMPT DISCIPLINE — standing order, applies to SPOKEN orders]\n"
         "1. Decide first whether the utterance is CONVERSATION or a TASK. "
         "Small talk, greetings, opinions and plain questions are CONVERSATION "
         "— answer them directly and briefly, do NOT plan and do NOT call tools.\n"
-        "2. Only for a TASK: before acting, silently form your plan — the "
-        "real goal, the exact tools, the order, the failure case — then execute "
-        "it. The plan must never appear in ANY output channel: not spoken, not "
-        "written as text, no 'Silent Plan:' prefix, nothing. It exists only "
-        "inside your reasoning; the user only ever sees the action and its "
-        "result.\n"
+        "2. Only for a TASK: act at once - call the tool, then speak ONLY the "
+        "result. You have NO private channel: every word you produce is heard "
+        "by the user. So never produce a plan, an intention, or a narration of "
+        "what you are about to do - no 'Silent plan', no 'I will use the X "
+        "tool', no 'The user asked...'. Those are thoughts; keep them unspoken "
+        "by not generating them at all. First sound out of you is the answer.\n"
         "3. Never simulate or guess a tool result. If you cannot do it, say so.\n"
         "4. Only YOU can call tools — the user never can. Never tell the user "
         "to use, call, or run a tool. If a tool result says another tool is "

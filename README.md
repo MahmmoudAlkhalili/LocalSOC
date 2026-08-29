@@ -69,6 +69,8 @@ against `SYSTEM_SPECIFICATION.md` as the source of truth.
 | Microphone mute toggle | working | `POST /api/mute` |
 | Persistent reminders (survive restarts, overdue fire late) | working | `tools/reminder` |
 | Proactive check-ins after user silence | working | engine `[PROACTIVE_CHECK]` pump |
+| Speaks first on launch: greeting, pending reminders, top open loop | working | engine `[STARTUP_BRIEFING]` on the first connection only; `startup.greet` setting |
+| Push-to-talk (default): hold Ctrl+Alt to talk; mic and connection closed otherwise | working | `adapters/hotkey.py` global hook → engine on-demand sessions, idle close; `push_to_talk` settings; `[ptt]` extra |
 | Multi-provider key pool (Gemini + Groq spares) | later step | keys staged in `.env`, unread |
 
 ---
