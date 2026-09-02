@@ -59,6 +59,24 @@ __all__ = ["ConversationEngine", "SystemClock"]
 
 _log = logging.getLogger(__name__)
 
+
+def _join_transcript(buffer: str, chunk: str) -> str:
+    """Append a streamed transcript chunk, keeping words apart.
+
+    Some services put the spacing inside the chunk, some do not; gluing two
+    non-space boundaries would run words together (``يا هلاومرحبا``), so a
+    single space is inserted only when both sides lack one.
+    """
+    if buffer and not buffer[-1].isspace() and chunk[:1] and not chunk[0].isspace():
+        return buffer + " " + chunk
+    return buffer + chunk
+
+
+def _clean_transcript(text: str) -> str:
+    """Collapse whitespace so a coalesced turn reads as one tidy line."""
+    return " ".join(text.split())
+
+
 # How long the player waits with an empty queue before concluding the assistant
 # has stopped speaking. Long enough to bridge network jitter between chunks,
 # short enough that the state flips back promptly.
@@ -170,6 +188,13 @@ class ConversationEngine:
         # The live session, exposed only so typed input can reach it. Cleared
         # on teardown so a stale handle can never be written to a dead socket.
         self._session: RealtimeSession | None = None
+
+        # Transcript coalescing. The service streams a turn word by word; we
+        # accumulate the words of the current turn and show them as ONE
+        # growing message, finishing the turn (one journal line, one console
+        # line, one committed bubble) at a speaker switch or turn boundary.
+        self._tx_speaker: str | None = None
+        self._tx_buffer: str = ""
 
         # The microphone gate. Without it the assistant hears itself through
         # the speakers, the service reads that as the user barging in, and the
@@ -672,19 +697,18 @@ class ConversationEngine:
 
             case Interrupted():
                 # Everything already queued is now stale speech; drop it so the
-                # assistant falls silent within one slice.
+                # assistant falls silent within one slice. Whatever was said up
+                # to the cut is a finished turn - commit it.
+                self._flush_transcript()
                 dropped = self._playback.clear()
                 _log.debug("interrupted: dropped %d queued slices", dropped)
                 self._set_state(ConversationState.LISTENING)
 
-            case UserTranscript(text=text, is_final=True):
-                if text.strip():
-                    self._note_user_activity()
-                    self._presenter.user_said(text.strip())
+            case UserTranscript(text=text, is_final=final):
+                self._on_transcript("user", text, final)
 
-            case AssistantTranscript(text=text, is_final=True):
-                if text.strip():
-                    self._presenter.assistant_said(text.strip())
+            case AssistantTranscript(text=text, is_final=final):
+                self._on_transcript("assistant", text, final)
 
             case ToolCallsRequested(calls=calls):
                 self._set_state(ConversationState.THINKING)
@@ -696,6 +720,9 @@ class ConversationEngine:
                 )
 
             case TurnComplete():
+                # The turn is over: commit whatever streamed this turn as one
+                # finished message before returning to listening.
+                self._flush_transcript()
                 if self._state is ConversationState.THINKING:
                     self._set_state(ConversationState.LISTENING)
 
@@ -704,8 +731,48 @@ class ConversationEngine:
                     self._resumption_handle = handle
 
             case _:
-                # Partial transcripts and anything an adapter adds later.
+                # Anything an adapter adds later.
                 pass
+
+    # ----------------------------------------------------- transcript coalescing
+
+    def _on_transcript(self, speaker: str, text: str, final: bool) -> None:
+        """Fold one streamed transcript chunk into the current turn.
+
+        The service sends a turn as a run of chunks; we keep the running text
+        and show it as ONE growing message. A chunk from a different speaker
+        means the previous turn is over, so it is committed first. ``final``
+        marks the last chunk of a turn (the scripted backend sends whole turns
+        this way; the live service relies on the turn boundary instead).
+        """
+        if not text:
+            return
+        if self._tx_speaker is not None and self._tx_speaker != speaker:
+            self._flush_transcript()
+        self._tx_speaker = speaker
+        self._tx_buffer = _join_transcript(self._tx_buffer, text)
+
+        if speaker == "user":
+            self._note_user_activity()
+
+        growing = _clean_transcript(self._tx_buffer)
+        if growing:
+            with contextlib.suppress(Exception):
+                self._presenter.transcript_delta(speaker, growing)
+        if final:
+            self._flush_transcript()
+
+    def _flush_transcript(self) -> None:
+        """Commit the buffered turn as one finished line, and clear it."""
+        speaker, buffer = self._tx_speaker, _clean_transcript(self._tx_buffer)
+        self._tx_speaker = None
+        self._tx_buffer = ""
+        if not buffer:
+            return
+        if speaker == "user":
+            self._presenter.user_said(buffer)
+        else:
+            self._presenter.assistant_said(buffer)
 
     async def _run_tools_and_reply(
         self, calls: Sequence[ToolCall], session: RealtimeSession

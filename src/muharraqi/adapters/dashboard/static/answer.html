@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JARVIS — Answer</title>
+<style>
+  :root{
+    --bg:#04060c; --ink:#dcefff; --dim:#5f7ea0; --accent:#22d3ee; --glow:#22d3ee55;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0}
+  body{background:radial-gradient(1400px 800px at 50% 0%,#0a1730,#04060c 70%);
+    color:var(--ink);font:400 clamp(20px,3.2vw,44px)/1.45 -apple-system,Segoe UI,Roboto,system-ui,sans-serif;
+    display:flex;flex-direction:column;height:100vh;overflow:hidden}
+  header{display:flex;align-items:center;gap:14px;padding:18px 32px;flex:0 0 auto}
+  .orb{width:16px;height:16px;border-radius:50%;background:var(--accent);
+    box-shadow:0 0 18px 4px var(--glow);animation:pulse 2.4s ease-in-out infinite}
+  @keyframes pulse{50%{opacity:.35;transform:scale(.85)}}
+  header #backBtn{background:transparent;border:1px solid #1d3b52;color:var(--ink);width:34px;height:32px;
+    border-radius:8px;font-size:17px;cursor:pointer}
+  header #backBtn:hover{border-color:var(--accent);color:var(--accent)}
+  header .t{font-size:15px;letter-spacing:3px;color:var(--dim);text-transform:uppercase}
+  header .t b{color:var(--accent)}
+  #meta{margin-left:auto;font-size:13px;color:var(--dim);letter-spacing:1px}
+  main{flex:1 1 auto;display:flex;align-items:center;justify-content:center;
+    padding:2vh 6vw 8vh;min-height:0}
+  #answer{max-width:1200px;width:100%;max-height:100%;overflow-y:auto;
+    white-space:pre-wrap;word-break:break-word;text-align:center;
+    text-shadow:0 0 26px var(--glow);animation:rise .5s ease}
+  @keyframes rise{from{opacity:0;transform:translateY(18px)}}
+  #answer::-webkit-scrollbar{width:8px} #answer::-webkit-scrollbar-thumb{background:#1d3b52;border-radius:4px}
+  .idle{color:var(--dim);font-size:clamp(16px,2vw,26px);letter-spacing:2px;text-shadow:none}
+  .kind{position:fixed;bottom:20px;left:0;right:0;text-align:center;
+    font-size:13px;letter-spacing:2px;color:var(--dim);text-transform:uppercase}
+  footer{flex:0 0 auto;height:6px;background:linear-gradient(90deg,transparent,var(--accent),transparent);
+    opacity:.5;animation:sweep 4s linear infinite}
+  @keyframes sweep{0%{opacity:.15}50%{opacity:.6}100%{opacity:.15}}
+</style>
+</head>
+<body>
+<header>
+  <button id="backBtn" title="رجوع / Back">←</button>
+  <span class="orb"></span>
+  <span class="t"><b>J.A.R.V.I.S</b> · الجواب / answer</span>
+  <span id="meta">standby</span>
+</header>
+<main><div id="answer" class="idle">Awaiting your command, sir.</div></main>
+<div class="kind" id="kind"></div>
+<footer></footer>
+<script>
+const TOKEN="__TOKEN__";
+const H={headers:{"Authorization":"Bearer "+TOKEN},cache:"no-store"};
+const $=id=>document.getElementById(id);
+let lastTs="";
+
+function show(text,kind,ts){
+  if(!text) return;
+  const a=$("answer");
+  a.classList.remove("idle");
+  a.textContent=text;
+  a.scrollTop=0;
+  $("kind").textContent=kind||"";
+  $("meta").textContent=ts?("answered "+ts.slice(11,19)):"answered";
+}
+
+// Poll the last answer (works even without an open WebSocket)
+async function poll(){
+  try{
+    const d=await (await fetch("/api/last-answer",H)).json();
+    if(d && d.text && d.ts!==lastTs){ lastTs=d.ts; show(d.text,d.kind,d.ts); }
+  }catch(e){}
+}
+
+// Instant push over the dashboard WebSocket ({type:"answer"})
+function connectWS(){
+  try{
+    const proto=location.protocol==="https:"?"wss":"ws";
+    const ws=new WebSocket(proto+"://"+location.host+"/ws?token="+encodeURIComponent(TOKEN));
+    ws.onmessage=ev=>{ let m; try{m=JSON.parse(ev.data);}catch(_){return;}
+      if(m.type==="answer"&&m.text){ lastTs=String(Date.now()); show(m.text,m.kind,new Date().toISOString()); }
+      else if(m.type==="state"&&m.value){ $("meta").textContent=m.value; }
+    };
+    ws.onclose=()=>setTimeout(connectWS,3000);
+  }catch(e){ setTimeout(connectWS,3000); }
+}
+
+poll(); setInterval(poll,2000); connectWS();
+
+const _inApp=/QtWebEngine/i.test(navigator.userAgent);
+$("backBtn").onclick=()=>{ if(_inApp) location.href="/hub";
+  else if(history.length>1) history.back(); else location.href="/hub"; };
+</script>
+</body>
+</html>

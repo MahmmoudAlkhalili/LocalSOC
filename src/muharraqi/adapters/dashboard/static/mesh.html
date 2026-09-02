@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>JARVIS — Mesh Core</title>
+<style>
+  :root{
+    --void:#000106; --ink:#eaf1ff; --dim:#7688a6; --faint:#3c4a63;
+    --standby:#8fbcff; --listening:#33e6ff; --processing:#ffb347; --speaking:#46e2a2;
+    --accent:var(--listening);
+    --mono:ui-monospace,"SF Mono",Menlo,"Cascadia Code",monospace;
+    --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0}
+  body{background:#000106;color:var(--ink);font-family:var(--sans);overflow:hidden;-webkit-font-smoothing:antialiased}
+  #mesh{position:fixed;inset:0;display:block}
+  .hud{position:fixed;z-index:5;pointer-events:none}
+  .top{top:26px;left:0;right:0;text-align:center}
+  .eyebrow{font-family:var(--mono);font-size:11px;letter-spacing:.44em;text-transform:uppercase;color:var(--faint)}
+  .title{font-family:var(--mono);font-size:13px;letter-spacing:.5em;text-transform:uppercase;color:var(--dim);margin-top:6px}
+  .statewrap{left:0;right:0;bottom:120px;text-align:center}
+  .state{font-size:clamp(26px,4.4vw,46px);font-weight:250;letter-spacing:.24em;text-transform:uppercase;color:var(--accent);
+    text-shadow:0 0 30px color-mix(in srgb,var(--accent) 55%,transparent);transition:color .6s}
+  .sub{font-family:var(--mono);font-size:12px;letter-spacing:.16em;color:var(--faint);margin-top:8px}
+  .dock{left:0;right:0;bottom:34px;display:flex;justify-content:center;gap:10px;pointer-events:auto;flex-wrap:wrap}
+  .chip{font-family:var(--mono);font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--dim);
+    background:rgba(10,16,28,.5);border:1px solid rgba(120,150,210,.16);border-radius:999px;padding:9px 16px;cursor:pointer;
+    transition:.25s;backdrop-filter:blur(8px)}
+  .chip:hover{color:var(--ink)}
+  .chip[aria-current="true"]{color:#02060c;background:var(--accent);border-color:var(--accent);
+    box-shadow:0 0 22px color-mix(in srgb,var(--accent) 45%,transparent)}
+  .chip .k{opacity:.5;margin-right:6px}
+  .meta{top:24px;right:24px;font-family:var(--mono);font-size:10.5px;letter-spacing:.06em;color:var(--faint);text-align:right;line-height:1.7}
+  .meta b{color:var(--dim)}
+</style>
+</head>
+<body>
+  <canvas id="mesh"></canvas>
+  <div class="hud top"><div class="eyebrow">J · A · R · V · I · S</div><div class="title">Mesh Core</div></div>
+  <div class="hud meta" id="meta"></div>
+  <div class="hud statewrap"><div class="state" id="stateName">LISTENING</div><div class="sub" id="stateSub">microphone live</div></div>
+  <div class="hud dock" id="dock"></div>
+<script>
+(() => {
+  "use strict";
+  const cv=document.getElementById("mesh"), ctx=cv.getContext("2d");
+  const reduce=matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const STATES={
+    standby:   {name:"STANDBY",   rgb:[143,188,255], amp:.35, speed:.5, sub:"core idle · awaiting wake word"},
+    listening: {name:"LISTENING", rgb:[51,230,255],  amp:.9,  speed:1.0, sub:"microphone live · capturing intent"},
+    processing:{name:"PROCESSING",rgb:[255,179,71],  amp:1.25,speed:1.7, sub:"three-brain council reasoning"},
+    speaking:  {name:"SPEAKING",  rgb:[70,226,162],  amp:1.05,speed:1.3, sub:"synthesising response"},
+  };
+  const ORDER=["standby","listening","processing","speaking"];
+  let cur="listening", col=STATES.listening.rgb.slice(), amp=.9, speed=1, tCol=STATES.listening.rgb.slice(), tAmp=.9, tSpeed=1;
+
+  // ── grid mesh (rows × cols) projected in pseudo-3D, height = wave field ──
+  const COLS=46, ROWS=30;
+  let W,H,DPR,cx,cy;
+  function resize(){DPR=Math.min(devicePixelRatio||1,2);W=cv.clientWidth;H=cv.clientHeight;
+    cv.width=W*DPR;cv.height=H*DPR;ctx.setTransform(DPR,0,0,DPR,0,0);cx=W/2;cy=H*0.52;}
+  addEventListener("resize",resize);
+
+  // wave height at grid (u,v) and time
+  function height(u,v,t){
+    const x=u-0.5, z=v-0.5, r=Math.hypot(x,z);
+    return (Math.sin(r*11 - t*2.2) * Math.exp(-r*2.4) * 1.6      // central ripple
+          + Math.sin(u*7 + t*1.1) * 0.35
+          + Math.cos(v*6 - t*0.9) * 0.35) * amp;
+  }
+  // project a grid cell to screen (isometric-ish)
+  function project(u,v,h){
+    const gx=(u-0.5), gz=(v-0.5);
+    const spanX=Math.min(W,H)*1.15, spanZ=Math.min(W,H)*0.62, lift=Math.min(W,H)*0.16;
+    const depth=0.55 + gz*0.9;                       // far rows smaller
+    const sx=cx + gx*spanX*depth;
+    const sy=cy + gz*spanZ - h*lift*depth;
+    return [sx, sy, depth];
+  }
+
+  // ── state control ──
+  const dock=document.getElementById("dock"), $=id=>document.getElementById(id);
+  ORDER.forEach((k,i)=>{const b=document.createElement("button");b.className="chip";b.dataset.k=k;
+    b.innerHTML=`<span class="k">0${i+1}</span>${STATES[k].name}`;b.onclick=()=>setState(k);dock.appendChild(b);});
+  function setState(k){cur=k;const s=STATES[k];tCol=s.rgb.slice();tAmp=s.amp;tSpeed=s.speed;
+    document.documentElement.style.setProperty("--accent",`rgb(${s.rgb[0]},${s.rgb[1]},${s.rgb[2]})`);
+    $("stateName").textContent=s.name;$("stateSub").textContent=s.sub;
+    document.querySelectorAll(".chip").forEach(c=>c.setAttribute("aria-current",c.dataset.k===k));}
+
+  let t=0, frame=0;
+  function step(){
+    frame++;
+    for(let i=0;i<3;i++){col[i]+=(tCol[i]-col[i])*0.06;}
+    amp+=(tAmp-amp)*0.05; speed+=(tSpeed-speed)*0.05;
+    t+=0.016*speed*(reduce?0.4:1);
+    const [r,g,b]=col.map(Math.round);
+
+    ctx.clearRect(0,0,W,H);
+    // subtle vignette ground
+    const bg=ctx.createRadialGradient(cx,cy,0,cx,cy,Math.max(W,H)*0.7);
+    bg.addColorStop(0,`rgba(${r},${g},${b},0.05)`);bg.addColorStop(1,"rgba(0,1,6,0)");
+    ctx.fillStyle=bg;ctx.fillRect(0,0,W,H);
+
+    ctx.globalCompositeOperation="lighter";
+    // precompute grid points
+    const pts=[];
+    for(let iv=0;iv<=ROWS;iv++){pts[iv]=[];
+      for(let iu=0;iu<=COLS;iu++){const u=iu/COLS,v=iv/ROWS,h=height(u,v,t);pts[iv][iu]=project(u,v,h).concat(h);}}
+
+    // draw wireframe (rows then columns), brightness by height + depth
+    ctx.lineWidth=1;
+    for(let iv=0;iv<=ROWS;iv++){
+      for(let iu=0;iu<COLS;iu++){const a=pts[iv][iu],b2=pts[iv][iu+1];
+        const hi=(a[3]+b2[3])/2, br=Math.max(0,Math.min(1,0.28+hi*0.5))*a[2];
+        ctx.strokeStyle=`rgba(${r},${g},${b},${0.5*br})`;
+        ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b2[0],b2[1]);ctx.stroke();}}
+    for(let iu=0;iu<=COLS;iu++){
+      for(let iv=0;iv<ROWS;iv++){const a=pts[iv][iu],b2=pts[iv+1][iu];
+        const hi=(a[3]+b2[3])/2, br=Math.max(0,Math.min(1,0.24+hi*0.5))*a[2];
+        ctx.strokeStyle=`rgba(${r},${g},${b},${0.4*br})`;
+        ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b2[0],b2[1]);ctx.stroke();}}
+
+    // crest nodes glow where the wave peaks
+    for(let iv=0;iv<=ROWS;iv+=1){for(let iu=0;iu<=COLS;iu+=1){const p=pts[iv][iu];
+      if(p[3]>0.55){const gl=(p[3]-0.55)*p[2];
+        const rr=2.4*p[2]*gl, gg2=ctx.createRadialGradient(p[0],p[1],0,p[0],p[1],rr*4);
+        gg2.addColorStop(0,`rgba(240,252,255,${0.8*gl})`);gg2.addColorStop(.4,`rgba(${r},${g},${b},${0.6*gl})`);
+        gg2.addColorStop(1,`rgba(${r},${g},${b},0)`);
+        ctx.fillStyle=gg2;ctx.beginPath();ctx.arc(p[0],p[1],rr*4,0,6.2832);ctx.fill();}}}
+
+    // meta readout
+    if(frame%10===0){$("meta").innerHTML=
+      `<b>MESH</b> ${COLS}×${ROWS}<br><b>AMP</b> ${amp.toFixed(2)}<br><b>FLOW</b> ${(speed).toFixed(2)}<br><b>NODES</b> ${(COLS+1)*(ROWS+1)}`;}
+    requestAnimationFrame(step);
+  }
+  resize(); setState("listening"); step();
+})();
+</script>
+
+<script>/* JARVIS: back-to-dashboard chip (added by Claude) */
+try{if(location.protocol.indexOf('http')===0&&!/[?&]embed=/.test(location.search)){
+var _bk=document.createElement('a');_bk.textContent='\u2190 DASH';_bk.href='/dash';
+_bk.style.cssText='position:fixed;left:14px;bottom:14px;z-index:99999;font:600 11px/1.6 monospace;letter-spacing:.12em;color:#7dd3fc;background:rgba(2,10,20,.72);border:1px solid rgba(125,211,252,.35);border-radius:8px;padding:4px 10px;text-decoration:none;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)';
+document.body.appendChild(_bk);}}catch(_e){}</script>
+</body>
+</html>

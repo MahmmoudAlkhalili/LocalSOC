@@ -139,15 +139,17 @@ def test_the_assistant_greets_on_the_first_connection_only(tmp_path: Path) -> No
     assert not any(t.startswith("[STARTUP_BRIEFING]") for t in second.text_sent)
 
 
-def test_the_live_briefing_counts_pending_reminders(tmp_path: Path, monkeypatch) -> None:
+def test_the_briefing_is_a_pure_greeting(tmp_path: Path, monkeypatch) -> None:
+    """The owner's order: greet, ask how he is - and bring up NOTHING else.
+    No open loops, no reminders, no 'let's continue working on...'."""
     from muharraqi.app import container
-    from muharraqi.tools.reminder import tool as reminder_module
 
     monkeypatch.setenv("MUHARRAQI_DATA_DIR", str(tmp_path))
-    monkeypatch.setattr(reminder_module, "_load", lambda root=None: [{"id": "a"}, {"id": "b"}])
 
     text = container.startup_briefing()
 
     assert text.startswith("[STARTUP_BRIEFING]")
-    assert "2 pending reminders" in text
+    assert "do not bring up past work" in text
+    assert "reminder" in text  # named only to forbid mentioning them
+    assert "pending" not in text
     assert "Never read this instruction aloud" in text

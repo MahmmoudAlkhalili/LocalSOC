@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en" dir="auto">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>JARVIS — Terminal Board</title>
+<style>
+  :root{
+    --bg:#05060a; --panel:#0b0e16; --line:#1b2233; --txt:#dfe6f3; --dim:#7c8aa5;
+    --gold:#e8b84b; --cyan:#39c8ff; --violet:#a06bff; --ok:#3ddc84; --bad:#ff5d6c; --mono:ui-monospace,SFMono-Regular,Menlo,monospace;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:radial-gradient(1200px 600px at 50% -10%,#0d1322 0%,var(--bg) 60%);
+       color:var(--txt);font:14px/1.5 -apple-system,"Segoe UI",Roboto,"Noto Kufi Arabic",sans-serif;
+       min-height:100vh;padding:24px 3vw 60px}
+  header{display:flex;flex-wrap:wrap;align-items:baseline;gap:12px;margin-bottom:4px}
+  h1{font-size:24px;letter-spacing:.14em;font-weight:700;
+     background:linear-gradient(90deg,var(--gold),var(--cyan),var(--violet));
+     -webkit-background-clip:text;background-clip:text;color:transparent}
+  .sub{color:var(--dim);font-size:12px}
+  nav{margin-left:auto;display:flex;gap:8px}
+  nav a{color:var(--dim);text-decoration:none;font-size:12px;border:1px solid var(--line);
+        padding:5px 11px;border-radius:999px;transition:.2s}
+  nav a:hover{color:var(--txt);border-color:var(--cyan)}
+  .stats{display:flex;flex-wrap:wrap;gap:10px;margin:16px 0 20px}
+  .stat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 16px;min-width:110px}
+  .stat b{display:block;font-size:22px} .stat span{color:var(--dim);font-size:11px;text-transform:uppercase;letter-spacing:.07em}
+  .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
+  .col{background:rgba(255,255,255,.015);border:1px solid var(--line);border-radius:16px;padding:14px}
+  .col h2{font-size:12px;letter-spacing:.16em;text-transform:uppercase;margin-bottom:12px;display:flex;align-items:center;gap:8px}
+  .dot{width:9px;height:9px;border-radius:50%}
+  .primary .dot{background:var(--gold)} .secondary .dot{background:var(--cyan)} .auxiliary .dot{background:var(--violet)}
+  .primary h2{color:var(--gold)} .secondary h2{color:var(--cyan)} .auxiliary h2{color:var(--violet)}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:11px 13px;margin-bottom:10px}
+  .card .n{font-weight:600;font-size:14px;display:flex;justify-content:space-between;align-items:center}
+  .run{font-size:11px;color:var(--ok)} .run.idle{color:var(--dim)}
+  .cwd{color:var(--dim);font:11px/1.4 var(--mono);word-break:break-all;margin:4px 0}
+  .cmd{font:11.5px/1.4 var(--mono);color:var(--cyan);background:#0a0d15;border:1px solid var(--line);
+       border-radius:7px;padding:5px 8px;margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .hist{margin-top:5px;font:10.5px/1.5 var(--mono);color:var(--dim);max-height:70px;overflow:auto}
+  .empty{color:var(--dim);font-size:12px;padding:14px;text-align:center;border:1px dashed var(--line);border-radius:10px}
+  h3.sec{font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:var(--dim);margin:28px 0 12px;
+     display:flex;align-items:center;gap:10px}
+  h3.sec::after{content:"";flex:1;height:1px;background:var(--line)}
+  .watch{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:11px 14px;margin-bottom:10px}
+  .watch.dead{opacity:.5}
+  .watch b{color:var(--violet)} .badge{float:right;font-size:11px;padding:2px 8px;border-radius:999px;border:1px solid var(--line)}
+  .badge.live{color:var(--ok);border-color:var(--ok)} .badge.dead{color:var(--bad);border-color:var(--bad)}
+  .watch .flow{font:11.5px/1.5 var(--mono);color:var(--dim);margin-top:5px}
+  .watch .flow .c{color:var(--cyan)} .watch .flow .t{color:var(--gold)}
+  .bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 18px}
+  .bar input,.bar select{background:var(--panel);border:1px solid var(--line);color:var(--txt);border-radius:9px;padding:7px 11px;font:13px var(--mono)}
+  .bar button,.card button{background:#12233a;border:1px solid var(--cyan);color:var(--cyan);border-radius:9px;padding:7px 12px;cursor:pointer;font-size:13px}
+  .bar button:hover,.card button:hover{background:var(--cyan);color:#03121f}
+  .bar #msg{color:var(--dim);font:11.5px var(--mono);max-width:40%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .ctl{display:flex;gap:6px;margin-top:8px}
+  .ctl .ci{flex:1;background:#0a0d15;border:1px solid var(--line);color:var(--txt);border-radius:7px;padding:5px 8px;font:11.5px var(--mono)}
+  .card button{padding:5px 9px}
+  .card button.x{border-color:var(--bad);color:var(--bad)} .card button.x:hover{background:var(--bad);color:#1a0508}
+  footer{margin-top:34px;font-size:11px;color:var(--dim);opacity:.6;text-align:center}
+</style>
+</head>
+<body>
+<header>
+  <h1>TERMINAL BOARD</h1>
+  <span class="sub">up to 50 sessions · organised by priority · + live Comet↔Terminal bridge</span>
+  <nav><a href="/core">Face</a><a href="/vault">Vault</a><a href="/brain">Brain</a>
+    <a href="#" onclick="const d=document;d.fullscreenElement?d.exitFullscreen():d.documentElement.requestFullscreen();return false;">⛶ Fullscreen</a></nav>
+</header>
+
+<div class="stats" id="stats"></div>
+<div class="bar">
+  <input id="newName" placeholder="new session name (e.g. build)" onkeydown="if(event.key==='Enter')openSession()">
+  <select id="newPri"><option value="primary">primary</option><option value="secondary">secondary</option><option value="auxiliary" selected>auxiliary</option></select>
+  <button onclick="openSession()">＋ Open session</button>
+  <button onclick="goFull()">⛶ Fullscreen</button>
+  <span id="msg"></span>
+</div>
+<div class="cols" id="cols"></div>
+
+<h3 class="sec">Comet ↔ Terminal bridge — active watches</h3>
+<div id="watches"><div class="empty">Loading…</div></div>
+
+<footer id="foot">live from /terminals-data</footer>
+
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const ORDER=["primary","secondary","auxiliary"];
+const TOKEN="__TOKEN__";
+async function api(action,session,command,priority){
+  try{return await (await fetch("/api/terminal",{method:"POST",
+    headers:{"Authorization":"Bearer "+TOKEN,"Content-Type":"application/json"},
+    body:JSON.stringify({action,session,command,priority})})).json();}
+  catch(e){return {error:String(e)};}
+}
+async function openSession(){const n=$("newName").value.trim();if(!n)return;
+  await api("open",n,"",$("newPri").value);$("newName").value="";load();}
+async function sendCmd(name,inp){const c=inp.value.trim();if(!c)return;inp.value="";
+  $("msg").textContent="▶ "+name+": "+c;const r=await api("run",name,c,"");
+  $("msg").textContent=((r.result||r.error||"")+"").split("\n")[0].slice(0,90);setTimeout(load,300);}
+async function closeSession(name){if(!confirm("Close session "+name+"?"))return;await api("close",name,"","");load();}
+function goFull(){const d=document;if(d.fullscreenElement){d.exitFullscreen();return;}
+  const p=d.documentElement.requestFullscreen&&d.documentElement.requestFullscreen();
+  if(p&&p.catch)p.catch(()=>{const m=$("msg");if(m)m.textContent="click ⛶ Fullscreen to allow";});}
+// خروج من ملء الشاشة / leave fullscreen (never toggles INTO it)
+function exitFull(){const d=document;if(!d.fullscreenElement||!d.exitFullscreen)return;
+  const p=d.exitFullscreen();if(p&&p.catch)p.catch(()=>{});}
+// JARVIS voice/chat-driven fullscreen arrives over the WebSocket
+try{const proto=location.protocol==="https:"?"wss":"ws";
+  const fws=new WebSocket(`${proto}://${location.host}/ws?token=${encodeURIComponent(TOKEN)}`);
+  fws.onmessage=ev=>{try{const m=JSON.parse(ev.data);
+    if(m.type==="fullscreen")goFull();
+    // "شاشة أصغر / اخرج من ملء الشاشة" — exit fullscreen on command.
+    else if(m.type==="exit_fullscreen")exitFull();
+  }catch(_){}};
+}catch(_){}
+function card(s){
+  return `<div class="card"><div class="n">${esc(s.name)}
+      <span class="run ${s.running?'':'idle'}">${s.running?('● '+s.running+' running'):'idle'}</span></div>
+    <div class="cwd">${esc(s.cwd)}</div>
+    ${s.last_cmd?`<div class="cmd">$ ${esc(s.last_cmd)}</div>`:""}
+    ${(s.history&&s.history.length)?`<div class="hist">${s.history.slice().reverse().map(h=>esc(h)).join("<br>")}</div>`:""}
+    <div class="ctl"><input class="ci" placeholder="type a command…"
+        onkeydown="if(event.key==='Enter')sendCmd('${esc(s.name)}',this)">
+      <button title="run" onclick="sendCmd('${esc(s.name)}',this.previousElementSibling)">▶</button>
+      <button class="x" title="close session" onclick="closeSession('${esc(s.name)}')">✕</button></div>
+  </div>`;
+}
+async function load(){
+  let d; try{ d=await (await fetch("/terminals-data",{cache:"no-store"})).json(); }
+  catch(e){ $("foot").textContent="connection lost — retrying…"; return; }
+  const t=d.terminals||{groups:{}}, g=t.groups||{};
+  let totalRun=0; ORDER.forEach(p=>(g[p]||[]).forEach(s=>totalRun+=s.running||0));
+  $("stats").innerHTML=[
+    ["sessions",`${t.count||0}/${t.cap||50}`],
+    ["running jobs",totalRun],
+    ["primary",(g.primary||[]).length],
+    ["watches",(d.watches||[]).filter(w=>w.alive).length]]
+    .map(([k,v])=>`<div class="stat"><b>${v}</b><span>${k}</span></div>`).join("");
+
+  $("cols").innerHTML=ORDER.map(p=>{
+    const arr=g[p]||[];
+    return `<div class="col ${p}"><h2><span class="dot"></span>${p} · ${arr.length}</h2>
+      ${arr.length?arr.map(card).join(""):'<div class="empty">no '+p+' sessions</div>'}</div>`;
+  }).join("");
+
+  const ws=d.watches||[];
+  $("watches").innerHTML=ws.length?ws.map(w=>`
+    <div class="watch ${w.alive?'':'dead'}">
+      <span class="badge ${w.alive?'live':'dead'}">${w.alive?'▶ live':'stopped'}</span>
+      <b>${esc(w.id)}</b> · session ${esc(w.session)} · hits ${w.hits}/${w.max_hits}
+      · last poll ${w.last_ok===true?'✅':w.last_ok===false?'❌':'—'}
+      <div class="flow">watch Comet <span class="c">"${esc(w.condition)}"</span>${w.url?(' @ '+esc(w.url)):''}
+        → run <span class="t">$ ${esc(w.terminal_cmd)}</span></div>
+    </div>`).join(""):
+    `<div class="empty">No active bridge watches. Start one: <span style="font-family:var(--mono);color:var(--cyan)">dev_bridge action=watch condition="build passed" terminal_cmd="./deploy.sh" url="…"</span></div>`;
+
+  $("foot").textContent="live · "+new Date().toLocaleTimeString();
+}
+load(); setInterval(load,3000);
+</script>
+
+
+<script>
+/* JARVIS: INTERACTIVE PTY sessions panel (added by Claude) — shows the live
+   interactive programs JARVIS is driving (Claude Code, REPLs...) from
+   /terminals-data "interactive". */
+(function(){
+  const box=document.createElement('div');
+  box.style.cssText='position:fixed;right:14px;bottom:14px;z-index:99998;max-width:340px;font:600 10px/1.7 monospace;letter-spacing:.08em;color:#7dd3fc;background:rgba(2,10,20,.82);border:1px solid rgba(125,211,252,.35);border-radius:10px;padding:8px 12px;backdrop-filter:blur(6px);display:none';
+  document.body.appendChild(box);
+  async function tick(){
+    try{
+      const d=await (await fetch('/terminals-data',{cache:'no-store'})).json();
+      const it=(d.terminals&&d.terminals.interactive)||{};
+      const names=Object.keys(it);
+      if(!names.length){ box.style.display='none'; return; }
+      box.style.display='block';
+      box.innerHTML='<div style="letter-spacing:.2em;margin-bottom:4px">\u2328 INTERACTIVE (PTY)</div>'+
+        names.map(n=>{const s=it[n];return '<div>'+(s.alive?'\ud83d\udfe2':'\u26ab')+' <b>'+n+'</b> \u2014 '+
+          String(s.command||'').replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))+'</div>';}).join('');
+    }catch(_){ }
+  }
+  tick(); setInterval(tick,4000);
+})();
+</script>
+<script>/* JARVIS: back-to-dashboard chip (added by Claude) */
+try{if(location.protocol.indexOf('http')===0&&!/[?&]embed=/.test(location.search)){
+var _bk=document.createElement('a');_bk.textContent='\u2190 DASH';_bk.href='/dash';
+_bk.style.cssText='position:fixed;left:14px;bottom:14px;z-index:99999;font:600 11px/1.6 monospace;letter-spacing:.12em;color:#7dd3fc;background:rgba(2,10,20,.72);border:1px solid rgba(125,211,252,.35);border-radius:8px;padding:4px 10px;text-decoration:none;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)';
+document.body.appendChild(_bk);}}catch(_e){}</script>
+</body>
+</html>

@@ -190,13 +190,18 @@ class _GeminiSession:
 
         server_content = getattr(message, "server_content", None)
         if server_content is not None:
+            # These transcriptions stream a turn in fragments (a word or few
+            # at a time), NOT one final string - so each is a delta. The
+            # engine coalesces the run into one message and treats the turn
+            # boundary (``turn_complete`` below) as the finish; marking them
+            # final here is what made every word land as its own line.
             output = getattr(server_content, "output_transcription", None)
             if output is not None and getattr(output, "text", None):
-                events.append(AssistantTranscript(text=output.text, is_final=True))
+                events.append(AssistantTranscript(text=output.text, is_final=False))
 
             user_input = getattr(server_content, "input_transcription", None)
             if user_input is not None and getattr(user_input, "text", None):
-                events.append(UserTranscript(text=user_input.text, is_final=True))
+                events.append(UserTranscript(text=user_input.text, is_final=False))
 
             if getattr(server_content, "interrupted", False):
                 events.append(Interrupted())

@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>JARVIS — Mind Graph</title>
+<style>
+  :root{
+    --void:#04070e; --panel:rgba(10,16,28,.6); --ink:#e9f1ff; --dim:#7286a6; --faint:#3d4d68;
+    --edge:rgba(120,150,210,.16);
+    --mono:ui-monospace,"SF Mono",Menlo,monospace; --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0}
+  body{background:radial-gradient(1400px 1000px at 50% 42%,#081020 0%,#050a14 46%,var(--void) 100%);
+    color:var(--ink);font-family:var(--sans);overflow:hidden;-webkit-font-smoothing:antialiased}
+  #g{position:fixed;inset:0;display:block;cursor:grab}
+  #g:active{cursor:grabbing}
+  .hud{position:fixed;z-index:5}
+  .brand{top:22px;left:24px;pointer-events:none}
+  .eyebrow{font-family:var(--mono);font-size:11px;letter-spacing:.4em;text-transform:uppercase;color:var(--faint)}
+  .brand h1{margin:.3em 0 0;font-size:clamp(19px,2.6vw,30px);font-weight:600;letter-spacing:-.01em}
+  .brand h1 b{color:#31e0ff}
+  .search{top:24px;left:50%;transform:translateX(-50%);width:min(360px,70vw)}
+  .search input{width:100%;background:var(--panel);border:1px solid var(--edge);color:var(--ink);border-radius:999px;
+    padding:10px 16px;font-family:var(--sans);font-size:14px;outline:none;backdrop-filter:blur(9px)}
+  .search input:focus{border-color:rgba(49,224,255,.5)}
+  .legend{top:22px;right:22px;background:var(--panel);border:1px solid var(--edge);border-radius:13px;padding:12px 14px;
+    backdrop-filter:blur(9px);font-family:var(--mono);font-size:11px;line-height:1.9}
+  .legend .it{display:flex;align-items:center;gap:8px;color:var(--dim)}
+  .legend .sw{width:9px;height:9px;border-radius:50%;box-shadow:0 0 10px currentColor}
+  .bar{left:0;right:0;bottom:0;padding:11px 24px 14px;display:flex;gap:20px;align-items:center;flex-wrap:wrap;
+    background:linear-gradient(to top,rgba(4,7,14,.85),transparent);pointer-events:none}
+  .bar .stat{font-family:var(--mono)} .bar .k{font-size:9.5px;letter-spacing:.13em;text-transform:uppercase;color:var(--faint)}
+  .bar .v{font-size:14px;font-variant-numeric:tabular-nums;margin-left:6px}
+  .bar .sel{flex:1;color:var(--dim);font-family:var(--mono);font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .hint{bottom:50px;left:50%;transform:translateX(-50%);font-family:var(--mono);font-size:10px;letter-spacing:.14em;
+    text-transform:uppercase;color:var(--faint);opacity:.6;pointer-events:none}
+</style>
+</head>
+<body>
+  <canvas id="g"></canvas>
+  <div class="hud brand"><div class="eyebrow">JARVIS · Second Brain</div><h1>Mind <b>Graph</b></h1></div>
+  <div class="hud search"><input id="q" placeholder="Search the mind…" aria-label="Search" autocomplete="off" /></div>
+  <div class="hud legend" id="legend"></div>
+  <div class="hud bar">
+    <div class="stat"><span class="k">Nodes</span><span class="v" id="nN">0</span></div>
+    <div class="stat"><span class="k">Links</span><span class="v" id="nE">0</span></div>
+    <div class="sel" id="sel">click a node to focus · drag to move it</div>
+  </div>
+  <div class="hud hint">drag background to pan · scroll to zoom · drag node to pin</div>
+<script>
+(() => {
+  "use strict";
+  const cv=document.getElementById("g"), ctx=cv.getContext("2d");
+  const COLORS={master:"#ffcf6b",brain1:"#31e0ff",brain2:"#a678ff",capability:"#ff9f45",note:"#31e0ff",
+    memory:"#a678ff",tool:"#8fbcff",category:"#6fe0b0"};
+  const LEGEND=[["master","JARVIS"],["brain1","Brain I"],["brain2","Brain II"],["tool","tools"],
+    ["capability","capabilities"],["note","notes"],["category","categories"],["memory","memory"]];
+  document.getElementById("legend").innerHTML=LEGEND.map(([g,l])=>
+    `<div class="it"><span class="sw" style="color:${COLORS[g]};background:${COLORS[g]}"></span>${l}</div>`).join("");
+
+  let W,H,DPR, cam={x:0,y:0,z:1}, tcam={x:0,y:0,z:1};
+  function resize(){DPR=Math.min(devicePixelRatio||1,2);W=cv.clientWidth;H=cv.clientHeight;
+    cv.width=W*DPR;cv.height=H*DPR;ctx.setTransform(DPR,0,0,DPR,0,0);}
+  addEventListener("resize",resize); resize();
+
+  let nodes=[], edges=[], adj={}, byId={};
+  function ingest(data){
+    nodes=data.nodes.map((n,i)=>({...n,
+      x:(Math.random()-0.5)*Math.min(W,H)*0.8, y:(Math.random()-0.5)*Math.min(W,H)*0.8,
+      vx:0,vy:0, pinned:false, deg:0}));
+    byId={}; nodes.forEach(n=>byId[n.id]=n);
+    edges=data.edges.filter(e=>byId[e.s]&&byId[e.t]);
+    adj={}; nodes.forEach(n=>adj[n.id]=[]);
+    edges.forEach(e=>{adj[e.s].push(e.t);adj[e.t].push(e.s);byId[e.s].deg++;byId[e.t].deg++;});
+    document.getElementById("nN").textContent=nodes.length;
+    document.getElementById("nE").textContent=edges.length;
+  }
+
+  // ── force-directed layout (repulsion + springs + gravity) ──
+  function physics(){
+    const rep=Math.min(W,H)*Math.min(W,H)*0.16;
+    for(let i=0;i<nodes.length;i++){
+      const a=nodes[i]; if(a.pinned)continue;
+      for(let j=i+1;j<nodes.length;j++){
+        const b=nodes[j]; let dx=a.x-b.x, dy=a.y-b.y, d2=dx*dx+dy*dy+0.01;
+        if(d2>rep*4) continue;
+        const f=rep/d2, fx=dx*f, fy=dy*f;
+        a.vx+=fx;a.vy+=fy; if(!b.pinned){b.vx-=fx;b.vy-=fy;}
+      }
+    }
+    for(const e of edges){
+      const a=byId[e.s],b=byId[e.t]; let dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)||1;
+      const rest=70+(a.size+b.size), f=(d-rest)*0.008, fx=dx/d*f, fy=dy/d*f;
+      if(!a.pinned){a.vx+=fx;a.vy+=fy;} if(!b.pinned){b.vx-=fx;b.vy-=fy;}
+    }
+    for(const n of nodes){ if(n.pinned)continue;
+      n.vx+=(-n.x)*0.0009; n.vy+=(-n.y)*0.0009;      // gravity to centre
+      n.vx*=0.86; n.vy*=0.86; n.x+=n.vx; n.y+=n.vy;
+    }
+  }
+
+  // ── interaction ──
+  let drag=null, panning=false, lx=0,ly=0;
+  const toScreen=n=>[W/2+(n.x-cam.x)*cam.z, H/2+(n.y-cam.y)*cam.z];
+  const fromScreen=(sx,sy)=>({x:(sx-W/2)/cam.z+cam.x, y:(sy-H/2)/cam.z+cam.y});
+  function pick(sx,sy){let best=null,bd=1e9; for(const n of nodes){const[x,y]=toScreen(n);
+    const d=Math.hypot(x-sx,y-sy); const r=(n.size*cam.z)+6; if(d<r&&d<bd){bd=d;best=n;}} return best;}
+  cv.addEventListener("pointerdown",e=>{const r=cv.getBoundingClientRect(),sx=e.clientX-r.left,sy=e.clientY-r.top;
+    const n=pick(sx,sy); if(n){drag=n;n.pinned=true;selectNode(n);} else {panning=true;} lx=e.clientX;ly=e.clientY;
+    cv.setPointerCapture(e.pointerId);});
+  cv.addEventListener("pointermove",e=>{const dx=e.clientX-lx,dy=e.clientY-ly;
+    if(drag){const p=fromScreen(e.clientX-cv.getBoundingClientRect().left,e.clientY-cv.getBoundingClientRect().top);drag.x=p.x;drag.y=p.y;drag.vx=drag.vy=0;}
+    else if(panning){tcam.x-=dx/cam.z;tcam.y-=dy/cam.z;} lx=e.clientX;ly=e.clientY;});
+  addEventListener("pointerup",()=>{if(drag)drag.pinned=false;drag=null;panning=false;});
+  cv.addEventListener("wheel",e=>{e.preventDefault();tcam.z=Math.max(0.3,Math.min(3,tcam.z*(e.deltaY<0?1.1:0.9)));},{passive:false});
+
+  let selected=null, hl=new Set();
+  function selectNode(n){selected=n; hl=new Set([n.id,...adj[n.id]]);
+    document.getElementById("sel").textContent=`${n.label}  ·  ${n.group}  ·  ${adj[n.id].length} link(s)`;}
+  const q=document.getElementById("q");
+  q.addEventListener("input",()=>{const s=q.value.trim().toLowerCase();
+    if(!s){hl=new Set();selected=null;return;}
+    hl=new Set(nodes.filter(n=>n.label.toLowerCase().includes(s)).map(n=>n.id));});
+
+  function frame(){
+    physics();
+    cam.x+=(tcam.x-cam.x)*0.15; cam.y+=(tcam.y-cam.y)*0.15; cam.z+=(tcam.z-cam.z)*0.15;
+    ctx.clearRect(0,0,W,H);
+
+    // edges
+    ctx.globalCompositeOperation="lighter";
+    for(const e of edges){const a=byId[e.s],b=byId[e.t]; const[ax,ay]=toScreen(a),[bx,by]=toScreen(b);
+      const on=hl.size && (hl.has(a.id)&&hl.has(b.id));
+      ctx.strokeStyle= on? "rgba(120,200,255,.5)" : (hl.size? "rgba(90,110,150,.05)":"rgba(120,150,210,.14)");
+      ctx.lineWidth=on?1.4:0.7; ctx.beginPath();ctx.moveTo(ax,ay);ctx.lineTo(bx,by);ctx.stroke();}
+
+    // nodes
+    for(const n of nodes){const[x,y]=toScreen(n); const c=COLORS[n.group]||"#8fbcff";
+      const dim= hl.size && !hl.has(n.id);
+      const rgb=[parseInt(c.slice(1,3),16),parseInt(c.slice(3,5),16),parseInt(c.slice(5,7),16)];
+      const r=(n.size+(n.deg>6?2:0))*cam.z*(0.6+Math.min(1,n.deg/8)*0.6);
+      const a=dim?0.12:1, halo=r*3.4;
+      const gg=ctx.createRadialGradient(x,y,0,x,y,halo);
+      gg.addColorStop(0,`rgba(${rgb[0]},${rgb[1]},${rgb[2]},${0.55*a})`);
+      gg.addColorStop(.5,`rgba(${rgb[0]},${rgb[1]},${rgb[2]},${0.12*a})`);
+      gg.addColorStop(1,`rgba(${rgb[0]},${rgb[1]},${rgb[2]},0)`);
+      ctx.fillStyle=gg;ctx.beginPath();ctx.arc(x,y,halo,0,6.2832);ctx.fill();
+      ctx.fillStyle=`rgba(240,248,255,${a})`;ctx.beginPath();ctx.arc(x,y,Math.max(1,r),0,6.2832);ctx.fill();}
+
+    // labels (only for big/selected/hovered when zoomed enough)
+    ctx.globalCompositeOperation="source-over";
+    ctx.font="11px "+getComputedStyle(document.body).fontFamily; ctx.textAlign="center";
+    for(const n of nodes){ if(n.size<10 && !(selected===n) && !(hl.size&&hl.has(n.id)&&cam.z>1.1)) continue;
+      const[x,y]=toScreen(n); const dim=hl.size&&!hl.has(n.id); if(dim)continue;
+      ctx.fillStyle="rgba(233,241,255,.85)"; ctx.fillText(n.label, x, y-(n.size*cam.z)-6);}
+    requestAnimationFrame(frame);
+  }
+
+  // ── data: injected snapshot OR live fetch ──
+  if(window.__GRAPH__){ ingest(window.__GRAPH__); }
+  else {
+    fetch("/graph-data").then(r=>r.json()).then(ingest).catch(()=>{
+      ingest({nodes:[{id:"jarvis",label:"JARVIS",group:"master",size:20}],edges:[]});
+      document.getElementById("sel").textContent="(could not load live graph data)";
+    });
+  }
+  frame();
+})();
+</script>
+
+<script>/* JARVIS: back-to-dashboard chip (added by Claude) */
+try{if(location.protocol.indexOf('http')===0&&!/[?&]embed=/.test(location.search)){
+var _bk=document.createElement('a');_bk.textContent='\u2190 DASH';_bk.href='/dash';
+_bk.style.cssText='position:fixed;left:14px;bottom:14px;z-index:99999;font:600 11px/1.6 monospace;letter-spacing:.12em;color:#7dd3fc;background:rgba(2,10,20,.72);border:1px solid rgba(125,211,252,.35);border-radius:8px;padding:4px 10px;text-decoration:none;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)';
+document.body.appendChild(_bk);}}catch(_e){}</script>
+</body>
+</html>

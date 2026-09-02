@@ -50,6 +50,32 @@ def test_events_reach_every_connected_browser() -> None:
         assert {"type": "log", "speaker": "jarvis", "text": "Good evening."} in socket.received
 
 
+def test_a_streaming_turn_is_published_as_a_transcript_then_committed() -> None:
+    """The page grows ONE bubble from the transcript events, then the log
+    commits it - so a spoken turn is a single filling-in message."""
+
+    async def scenario() -> FakeSocket:
+        hub = DashboardHub()
+        hub.bind_loop(asyncio.get_running_loop())
+        socket = FakeSocket()
+        await hub.attach(socket)
+
+        hub.transcript_delta("assistant", "Good")
+        hub.transcript_delta("assistant", "Good evening")
+        hub.assistant_said("Good evening, sir.")
+        await asyncio.sleep(0)
+        await asyncio.sleep(0)
+        return socket
+
+    socket = asyncio.run(scenario())
+    transcripts = [m for m in socket.received if m.get("type") == "transcript"]
+    assert transcripts[0] == {"type": "transcript", "speaker": "jarvis", "text": "Good"}
+    assert transcripts[-1]["text"] == "Good evening"
+    # The finished line still arrives as a normal log, which the page uses to
+    # commit the live bubble rather than open a second one.
+    assert {"type": "log", "speaker": "jarvis", "text": "Good evening, sir."} in socket.received
+
+
 def test_a_new_browser_is_replayed_the_recent_transcript() -> None:
     """Refreshing the page must not lose the conversation so far."""
 
@@ -195,6 +221,195 @@ def test_voice_with_no_handler_is_refused_rather_than_dropped() -> None:
     """An unwired hub must report failure, not pretend to have delivered."""
     hub = DashboardHub()
     assert asyncio.run(hub.submit_voice(b"\x01\x02", seconds=0.1)) is False
+
+
+# ── the restored screens and their server ────────────────────────────────────
+
+
+def _http(tmp_path, **kwargs):
+    """A DashboardServer plus a fresh test client, or a skip without fastapi."""
+    import pytest
+
+    from muharraqi.adapters.dashboard.server import (
+        DashboardServer,
+        web_backend_available,
+    )
+
+    if not web_backend_available():
+        pytest.skip("fastapi/uvicorn are not installed")
+    from fastapi.testclient import TestClient
+
+    hub = DashboardHub()
+    server = DashboardServer(hub, data_root=tmp_path, **kwargs)
+    return hub, server, TestClient(server._app)
+
+
+_SCREEN_ROUTES = (
+    "/dash", "/hub", "/live", "/answer", "/core", "/neural", "/brain",
+    "/mesh", "/graph", "/network", "/2brain", "/mind", "/terminals",
+    "/vault", "/radar", "/welcome",
+)
+
+
+def test_every_screen_is_served_with_the_key(tmp_path) -> None:
+    _hub, server, client = _http(tmp_path)
+    for route in _SCREEN_ROUTES:
+        response = client.get(route, params={"key": server.token})
+        assert response.status_code == 200, route
+        assert "__TOKEN__" not in response.text, f"{route} leaked the placeholder"
+
+
+def test_a_screen_without_key_or_cookie_is_refused(tmp_path) -> None:
+    for route in ("/hub", "/vault", "/dash"):
+        _hub, _server, client = _http(tmp_path)  # fresh: no cookie yet
+        assert client.get(route).status_code == 401
+
+
+def test_one_keyed_visit_unlocks_every_screen_via_the_cookie(tmp_path) -> None:
+    """The old pages link to each other with plain hrefs and poll their data
+    with bare fetches; the session cookie is what lets those through."""
+    _hub, server, client = _http(tmp_path)
+    assert client.get("/dash", params={"key": server.token}).status_code == 200
+    assert client.get("/vault").status_code == 200  # no key: the cookie carries it
+    assert client.get("/graph-data").status_code == 200
+
+
+def test_data_endpoints_refuse_the_uninvited(tmp_path) -> None:
+    _hub, _server, client = _http(tmp_path)
+    for route in ("/graph-data", "/selftalk-data", "/vault-data", "/api/last-answer"):
+        assert client.get(route).status_code == 401, route
+
+
+def test_the_graph_grows_from_the_wired_tool_roster(tmp_path) -> None:
+    hub, server, client = _http(tmp_path)
+    hub.tool_names = ("weather", "dice_roll")
+    payload = client.get("/graph-data", params={"key": server.token}).json()
+    ids = {node["id"] for node in payload["nodes"]}
+    assert "muharraqi" in ids
+    assert "tool:weather" in ids
+    assert payload["stats"]["nodes"] == len(payload["nodes"])
+
+
+def test_selftalk_reports_the_real_failure_ledger(tmp_path) -> None:
+    import json
+
+    state = tmp_path / "state"
+    state.mkdir(parents=True)
+    entry = {"ts": "2026-09-02T10:00:00", "what": "open the pod bay doors", "why": "no doors"}
+    (state / "failures.jsonl").write_text(json.dumps(entry) + "\n", encoding="utf-8")
+    _hub, server, client = _http(tmp_path)
+    payload = client.get("/selftalk-data", params={"key": server.token}).json()
+    errors = [m for m in payload["monologue"] if m["kind"] == "errors"]
+    assert any("pod bay doors" in m["text"] for m in errors)
+
+
+def test_the_fullscreen_answer_roundtrip(tmp_path) -> None:
+    _hub, server, client = _http(tmp_path)
+    posted = client.post(
+        "/api/push-answer",
+        params={"key": server.token},
+        json={"text": "the build is green", "kind": "diagnose"},
+    )
+    assert posted.json() == {"ok": True}
+    fetched = client.get("/api/last-answer", params={"key": server.token}).json()
+    assert fetched["text"] == "the build is green"
+    assert fetched["kind"] == "diagnose"
+
+
+def test_the_terminals_board_uses_the_wired_snapshot(tmp_path) -> None:
+    hub, server, client = _http(tmp_path)
+    hub.on_terminal_snapshot = lambda: {
+        "cap": 50,
+        "count": 1,
+        "groups": {"primary": [{"name": "build", "running": 1}]},
+    }
+    payload = client.get("/terminals-data", params={"key": server.token}).json()
+    assert payload["terminals"]["count"] == 1
+    assert payload["watches"] == []
+
+
+def test_a_board_button_reaches_the_wired_terminal_handler(tmp_path) -> None:
+    hub, server, client = _http(tmp_path)
+    seen: list[dict[str, Any]] = []
+
+    def handle(params: dict[str, Any]) -> str:
+        seen.append(params)
+        return "Started 'build' in the background."
+
+    hub.on_terminal = handle
+    response = client.post(
+        "/api/terminal",
+        params={"key": server.token},
+        json={"action": "run", "session": "build", "command": "pytest -q"},
+    )
+    assert response.json()["ok"] is True
+    assert seen[0]["command"] == "pytest -q"
+
+
+def test_an_unwired_terminal_board_says_so(tmp_path) -> None:
+    _hub, server, client = _http(tmp_path)
+    response = client.post(
+        "/api/terminal", params={"key": server.token}, json={"action": "run"}
+    )
+    assert response.status_code == 503
+
+
+def test_the_radar_is_honest_about_not_existing(tmp_path) -> None:
+    """The doctrine case: a screen with no subsystem behind it must say so,
+    never render invented devices."""
+    _hub, server, client = _http(tmp_path)
+    payload = client.get("/radar-data", params={"key": server.token}).json()
+    assert payload["ok"] is False
+    assert "not built" in payload["error"]
+    assert payload["devices"]["count"] == 0
+
+
+def test_the_welcome_splash_points_at_this_server(tmp_path) -> None:
+    _hub, server, client = _http(tmp_path)
+    response = client.get("/welcome", params={"key": server.token})
+    assert response.status_code == 200
+    assert "localhost:8000" not in response.text  # the old project's address
+
+
+def test_the_network_page_carries_the_real_tree(tmp_path) -> None:
+    _hub, server, client = _http(tmp_path)
+    response = client.get("/network", params={"key": server.token})
+    assert "__JARVIS_LIVE_TREE__" in response.text
+    assert "kernel/" in response.text  # a real Muharraqi directory, not the demo
+
+
+def test_the_claude_report_button_is_honest_when_unwired(tmp_path) -> None:
+    _hub, server, client = _http(tmp_path)
+    response = client.post("/api/claude-report", params={"key": server.token})
+    assert response.status_code == 503
+
+
+def test_the_claude_report_button_starts_the_wired_job(tmp_path) -> None:
+    hub, server, client = _http(tmp_path)
+    hub.on_claude_report = lambda: "20260902-101010-diagnose"
+    payload = client.post("/api/claude-report", params={"key": server.token}).json()
+    assert payload == {"ok": True, "started": True, "job": "20260902-101010-diagnose"}
+
+
+def test_the_terminals_snapshot_reflects_live_jobs(monkeypatch) -> None:
+    from muharraqi.tools.multi_terminal import tool as terminal_board
+
+    class StillRunning:
+        stdout = None
+
+        def poll(self) -> None:
+            return None
+
+    job = terminal_board._Job(name="build", command="pytest -q", process=StillRunning())  # type: ignore[arg-type]
+    monkeypatch.setattr(terminal_board, "_jobs", {"build": job})
+
+    board = terminal_board.snapshot()
+
+    assert board["count"] == 1
+    session = board["groups"]["primary"][0]
+    assert session["name"] == "build"
+    assert session["running"] == 1
+    assert session["alive"] is True
 
 
 def test_a_taken_port_is_one_clear_sentence_not_a_traceback() -> None:

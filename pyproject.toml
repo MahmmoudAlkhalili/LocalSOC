@@ -45,6 +45,14 @@ files = [
 # Needed only to drive a real browser (browser_control). After installing,
 # also run once: playwright install chromium
 browser = ["playwright>=1.40"]
+# Needed only by computer_use - the sighted desktop operator (OpenAI's
+# computer-use model + real mouse/keyboard + clipboard for Arabic text).
+operator = [
+    "openai>=1.68",
+    "pyautogui>=0.9.54",
+    "pillow>=10.0",
+    "pyperclip>=1.9",
+]
 # Needed only to fetch non-YouTube video links (video_understand); YouTube
 # links go straight to Gemini and need nothing extra. The curl-cffi extra
 # gives yt-dlp browser TLS impersonation - TikTok and friends block

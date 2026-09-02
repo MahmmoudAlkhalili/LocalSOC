@@ -203,6 +203,8 @@ body:not(.hud-hidden) .zone-label{transition:opacity 0.4s,transform 0.4s}
 .msg .sender{font-family:'JetBrains Mono',monospace;font-size:8px;font-weight:500;letter-spacing:2px;
   text-transform:uppercase;margin-bottom:4px;opacity:0.5}
 .msg .timestamp{font-size:8px;opacity:0.3;margin-top:4px;text-align:right}
+.msg.live .body::after{content:'▋';margin-inline-start:2px;opacity:0.7;animation:liveCaret 1s steps(1) infinite}
+@keyframes liveCaret{50%{opacity:0}}
 .chat-input-area{padding:8px 12px;border-top:1px solid rgba(74,239,255,0.08);
   display:flex;align-items:center;gap:8px;flex-shrink:0;pointer-events:all}
 #chatInput{flex:1;background:rgba(74,239,255,0.04);border:1px solid rgba(74,239,255,0.1);
@@ -1913,9 +1915,25 @@ updateClock();animate();
   function say(t){ /* frontend voice disabled — Gemini voice only */ }
   function chatMsg(who,text){ const c=document.getElementById('chatMessages'); if(!c)return;
     const d=document.createElement('div'); d.className='msg '+who;
-    d.innerHTML='<div class="sender">'+(who==='user'?'YOU':'JARVIS')+'</div>'+esc(text)+
+    d.innerHTML='<div class="sender">'+(who==='user'?'YOU':'JARVIS')+'</div>'+
+      '<span class="body">'+esc(text)+'</span>'+
       '<div class="timestamp">'+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})+'</div>';
     c.appendChild(d); c.scrollTop=c.scrollHeight; while(c.children.length>60)c.removeChild(c.firstChild); }
+  // The live, in-progress turn: ONE bubble that fills in word by word. Kept
+  // per speaker until the finished "log" for that turn commits it.
+  const _liveTurn={user:null,jarvis:null};
+  function chatLive(who,text){ const c=document.getElementById('chatMessages'); if(!c)return;
+    let d=_liveTurn[who];
+    if(!d||!d.isConnected){ d=document.createElement('div'); d.className='msg '+who+' live';
+      d.innerHTML='<div class="sender">'+(who==='user'?'YOU':'JARVIS')+'</div><span class="body"></span>';
+      c.appendChild(d); _liveTurn[who]=d; }
+    d.querySelector('.body').textContent=text; c.scrollTop=c.scrollHeight; }
+  function chatCommit(who,text){ const d=_liveTurn[who];
+    _liveTurn[who]=null;
+    if(!d||!d.isConnected){ chatMsg(who,text); return; }   // no live turn: a typed line
+    d.classList.remove('live'); d.querySelector('.body').textContent=text;
+    if(!d.querySelector('.timestamp')){ const t=document.createElement('div'); t.className='timestamp';
+      t.textContent=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}); d.appendChild(t); } }
   function thinkMsg(text,type){ const c=document.getElementById('thinkMessages'); if(!c)return;
     const d=document.createElement('div'); d.className='think-msg'+(type==='analysis'?' analysis':type==='decision'?' decision':'');
     d.innerHTML='<div class="think-tag">'+String(type||'PROCESS').toUpperCase()+'</div>'+esc(text);
@@ -1960,9 +1978,14 @@ updateClock();animate();
         // JARVIS can now LEAVE fullscreen on command too (مغادرة ملء الشاشة).
         else if(m.type==="exit_fullscreen"){ try{ const d=document; if(d.fullscreenElement && d.exitFullscreen) d.exitFullscreen(); }catch(_){}}
         else if(m.type==="level"){ window.__jvLevel=+m.v||0; }
+        else if(m.type==="transcript"&&m.text){
+          // A turn still being spoken: fill the one live bubble.
+          if(m.speaker==="user"||m.speaker==="jarvis"){ chatLive(m.speaker,m.text);
+            if(m.speaker==="jarvis") T('speaking'); }
+        }
         else if(m.type==="log"&&m.text){
-          if(m.speaker==="user"){ chatMsg('user',m.text); }
-          else if(m.speaker==="jarvis"){ chatMsg('jarvis',m.text); say(m.text); T('speaking'); }
+          if(m.speaker==="user"){ chatCommit('user',m.text); }
+          else if(m.speaker==="jarvis"){ chatCommit('jarvis',m.text); say(m.text); T('speaking'); }
           else if(m.speaker==="system"){ thinkMsg(m.text,'reasoning'); }
         }
       };

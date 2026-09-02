@@ -255,10 +255,19 @@ def _delegation(
 
 
 def _settle() -> None:
-    """Wait for every job's waiter thread to deliver its outcome."""
+    """Wait for every job's waiter thread to deliver its outcome.
+
+    The launch seam fires BEFORE ``start_job`` registers the job, so when the
+    whole flow runs on a background thread (self_heal's check) there is an
+    instant where a launch was seen but the job table is still empty. An empty
+    table therefore means "not started yet", never "all settled" - treating it
+    as settled made this helper return early and flake.
+    """
     deadline = time.monotonic() + 3.0
     while time.monotonic() < deadline:
-        if all(job.handled for job in claude_code._jobs.values()):
+        with claude_code._lock:
+            jobs = list(claude_code._jobs.values())
+        if jobs and all(job.handled for job in jobs):
             return
         time.sleep(0.01)
     raise AssertionError("a Claude job never completed")

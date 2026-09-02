@@ -121,6 +121,17 @@ class Presenter(Protocol):
 
     def assistant_said(self, text: str) -> None: ...
 
+    def transcript_delta(self, speaker: str, text: str) -> None:
+        """A turn still in progress: ``text`` is everything said so far.
+
+        The realtime service streams a turn word by word; this fires on each
+        word with the growing text, so a live UI can show ONE message that
+        fills in rather than a new line per word. ``speaker`` is ``"user"``
+        or ``"assistant"``. The complete turn still arrives once, at the end,
+        via :meth:`user_said` / :meth:`assistant_said` - a presenter that
+        only wants finished lines may ignore this entirely.
+        """
+
     def tool_started(self, name: str) -> None: ...
 
     def tool_finished(self, name: str, summary: str, *, failed: bool) -> None: ...

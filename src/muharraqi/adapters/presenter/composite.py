@@ -44,6 +44,9 @@ class FanOutPresenter:
     def assistant_said(self, text: str) -> None:
         self._each(lambda p: p.assistant_said(text), "assistant_said")
 
+    def transcript_delta(self, speaker: str, text: str) -> None:
+        self._each(lambda p: p.transcript_delta(speaker, text), "transcript_delta")
+
     def tool_started(self, name: str) -> None:
         self._each(lambda p: p.tool_started(name), "tool_started")
 

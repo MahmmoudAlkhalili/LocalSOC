@@ -1,0 +1,374 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>JARVIS — Obsidian Core</title>
+<style>
+  :root{
+    --void:#000208; --void2:#04060e; --ink:#eaf2ff; --dim:#7f93b2; --faint:#4a5a76;
+    --ring:rgba(120,160,220,.16);
+    --standby:#7db4ff; --listening:#2fe3ff; --processing:#ffb545; --speaking:#43e0a0;
+    --accent:var(--listening);
+    --mono:ui-monospace,"SF Mono",Menlo,"Cascadia Code",monospace;
+    --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0}
+  body{
+    background:radial-gradient(1000px 720px at 50% 40%, #060a14 0%, var(--void2) 46%, var(--void) 100%);
+    color:var(--ink); font-family:var(--sans); overflow:hidden; -webkit-font-smoothing:antialiased;
+  }
+  #stage{position:fixed; inset:0; display:block; touch-action:none}
+
+  .hud{position:fixed; z-index:5; pointer-events:none}
+  .eyebrow{font-family:var(--mono); font-size:11px; letter-spacing:.42em; text-transform:uppercase; color:var(--faint)}
+  .top{top:26px; left:0; right:0; text-align:center}
+  .top .title{font-family:var(--mono); font-size:13px; letter-spacing:.5em; text-transform:uppercase;
+    color:var(--dim); margin-top:6px}
+
+  /* live state label under the orb */
+  .statewrap{left:0; right:0; bottom:150px; text-align:center}
+  .state{font-size:clamp(24px,4vw,42px); font-weight:300; letter-spacing:.22em; text-transform:uppercase;
+    color:var(--accent); text-shadow:0 0 26px color-mix(in srgb, var(--accent) 55%, transparent); transition:color .5s}
+  .sub{font-family:var(--mono); font-size:12px; letter-spacing:.16em; color:var(--faint); margin-top:8px}
+
+  /* state selector row */
+  .dock{left:0; right:0; bottom:36px; display:flex; justify-content:center; gap:10px; pointer-events:auto; flex-wrap:wrap}
+  .chip{font-family:var(--mono); font-size:11px; letter-spacing:.16em; text-transform:uppercase;
+    color:var(--dim); background:rgba(12,18,30,.5); border:1px solid var(--ring); border-radius:999px;
+    padding:9px 16px; cursor:pointer; transition:.25s; backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px);
+    -webkit-tap-highlight-color:transparent; user-select:none}
+  .chip:hover{color:var(--ink); border-color:color-mix(in srgb,var(--accent) 50%, var(--ring))}
+  .chip[aria-current="true"]{color:#03060c; background:var(--accent); border-color:var(--accent);
+    box-shadow:0 0 24px color-mix(in srgb,var(--accent) 45%, transparent)}
+  .chip .k{opacity:.55; margin-right:7px}
+
+  /* transcript, left */
+  .log{top:0; left:0; bottom:0; width:308px; padding:70px 22px 120px;
+    display:flex; flex-direction:column; justify-content:flex-end; gap:10px; pointer-events:none;
+    mask-image:linear-gradient(to bottom, transparent, #000 90px);
+    -webkit-mask-image:linear-gradient(to bottom, transparent, #000 90px)}
+  .msg{font-size:13px; line-height:1.5; max-width:270px}
+  .msg .who{font-family:var(--mono); font-size:9.5px; letter-spacing:.16em; text-transform:uppercase; color:var(--faint)}
+  .msg.you .who{color:var(--dim)} .msg.j .who{color:var(--accent)}
+  .msg .body{color:var(--ink); opacity:.92; white-space:pre-wrap; word-wrap:break-word}
+
+  /* input */
+  .composer{bottom:88px; left:0; right:0; display:flex; justify-content:center; pointer-events:none}
+  .composer form{pointer-events:auto; display:flex; gap:8px; width:min(520px,86vw)}
+  .composer input{flex:1; background:rgba(10,16,28,.6); border:1px solid var(--ring); color:var(--ink);
+    border-radius:999px; padding:11px 18px; font-family:var(--sans); font-size:16px; outline:none;
+    backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px)}
+  .composer input:focus{border-color:color-mix(in srgb,var(--accent) 55%, var(--ring))}
+  .composer button{background:var(--accent); color:#03060c; border:0; border-radius:999px; width:44px; height:44px;
+    font-size:16px; cursor:pointer; font-weight:700; -webkit-tap-highlight-color:transparent}
+
+  .hint{top:26px; right:26px; font-family:var(--mono); font-size:10px; letter-spacing:.14em;
+    text-transform:uppercase; color:var(--faint)}
+  @media (max-width:760px){ .log{display:none} .statewrap{bottom:176px} .top{top:18px} }
+  @media (prefers-reduced-motion:reduce){ .hint{display:none} }
+  /* embed mode: when hosted inside the desktop app window, hide the chat
+     chrome (the native app provides input/log) and show just the orb + state. */
+  body.embed .composer, body.embed .dock, body.embed .log,
+  body.embed .hint, body.embed .top{display:none}
+  body.embed .statewrap{bottom:40px}
+</style>
+</head>
+<body>
+  <canvas id="stage"></canvas>
+
+  <div class="hud top">
+    <div class="eyebrow">J · A · R · V · I · S</div>
+    <div class="title">Obsidian Core</div>
+  </div>
+  <div class="hud hint" id="hint">interactive core · v3</div>
+
+  <div class="hud log" id="log"></div>
+
+  <div class="hud statewrap">
+    <div class="state" id="stateName">STANDBY</div>
+    <div class="sub" id="stateSub">core idle · awaiting wake word</div>
+  </div>
+
+  <div class="hud composer">
+    <form id="composer" autocomplete="off">
+      <input id="say" placeholder="Speak to JARVIS…" aria-label="Message JARVIS" enterkeyhint="send" />
+      <button type="submit" aria-label="Send">▸</button>
+    </form>
+  </div>
+
+  <div class="hud dock" id="dock"></div>
+
+<script>
+(() => {
+  "use strict";
+  // ── guarded bootstrap: nothing in here may throw to the top level ──────
+  const cv = document.getElementById("stage");
+  const ctx = cv.getContext("2d", { alpha:true, desynchronized:true });
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const $ = id => document.getElementById(id);
+
+  const STATES = {
+    standby:   {name:"STANDBY",   color:[125,180,255], energy:.30, spin:.10, pulse:.6, sub:"core idle · awaiting wake word"},
+    listening: {name:"LISTENING", color:[47,227,255],  energy:.95, spin:.24, pulse:1.0, sub:"microphone live · capturing intent"},
+    processing:{name:"PROCESSING",color:[255,181,69],  energy:.72, spin:.55, pulse:.5, sub:"three-brain council reasoning"},
+    speaking:  {name:"SPEAKING",  color:[67,224,160],  energy:.85, spin:.18, pulse:1.4, sub:"synthesising response"},
+  };
+  const ORDER = ["standby","listening","processing","speaking"];
+  let cur="standby", from=STATES.standby, to=STATES.standby, tMix=1;
+
+  // ── particle sphere (fibonacci) — count scales to device power ─────────
+  const small = Math.min(innerWidth, innerHeight) < 760;
+  const N = small ? 170 : 300;
+  const pts = [];
+  for (let i=0;i<N;i++){
+    const y=1-(i/(N-1))*2, r=Math.sqrt(Math.max(0,1-y*y)), phi=i*2.399963;
+    pts.push({x:Math.cos(phi)*r, y, z:Math.sin(phi)*r,
+      seed:i*0.618*6.283 % 6.283, sp:0.5+((i*97)%160)/100, spk:((i*53)%100)/100});
+  }
+
+  // ── ONE baked glow sprite, redrawn per FRAME (not per particle) ─────────
+  // Allocating a radialGradient per particle every frame is what froze the
+  // page. We bake a single soft-dot sprite once per frame in the current
+  // colour, then drawImage() it 300× — an order of magnitude cheaper.
+  const SS = 64, sprite = document.createElement("canvas");
+  sprite.width = sprite.height = SS;
+  const sctx = sprite.getContext("2d");
+  function bakeSprite(r,g,b){
+    sctx.clearRect(0,0,SS,SS);
+    const gd = sctx.createRadialGradient(SS/2,SS/2,0,SS/2,SS/2,SS/2);
+    gd.addColorStop(0,   `rgba(${Math.min(255,r+70)},${Math.min(255,g+70)},${Math.min(255,b+70)},1)`);
+    gd.addColorStop(0.35,`rgba(${r},${g},${b},0.62)`);
+    gd.addColorStop(1,   `rgba(${r},${g},${b},0)`);
+    sctx.fillStyle = gd; sctx.fillRect(0,0,SS,SS);
+  }
+
+  let W,H,DPR,cx,cy,R;
+  function resize(){
+    DPR = Math.min(devicePixelRatio||1, 1.5);        // capped — 2× was overdraw
+    W = cv.clientWidth; H = cv.clientHeight;
+    cv.width = Math.max(1,W*DPR); cv.height = Math.max(1,H*DPR);
+    ctx.setTransform(DPR,0,0,DPR,0,0);
+    cx=W/2; cy=H/2-40; R=Math.min(W,H)*0.24;
+  }
+  addEventListener("resize", resize, {passive:true});
+
+  // ── state control ──────────────────────────────────────────────────────
+  const dock = $("dock");
+  ORDER.forEach((k,i)=>{
+    const b=document.createElement("button"); b.className="chip"; b.dataset.k=k;
+    b.type="button";
+    b.innerHTML=`<span class="k">0${i+1}</span>${STATES[k].name}`;
+    b.addEventListener("click",()=>setState(k,true));
+    dock.appendChild(b);
+  });
+  function lerp(a,b,t){return a+(b-a)*t}
+  function mixColor(a,b,t){return [lerp(a[0],b[0],t),lerp(a[1],b[1],t),lerp(a[2],b[2],t)]}
+  let liveColor=STATES.standby.color.slice(), liveEnergy=.3, livePulse=.6, liveSpin=.1;
+  function curColorState(){ return {color:liveColor.slice(), energy:liveEnergy, pulse:livePulse, spin:liveSpin}; }
+  function setState(k,user){
+    if(!STATES[k] || k===cur) { if(user) userLock=Date.now(); return; }
+    from=curColorState(); to=STATES[k]; tMix=0; cur=k;
+    if(user) userLock=Date.now();
+    const rgb=STATES[k].color;
+    document.documentElement.style.setProperty("--accent",`rgb(${rgb[0]},${rgb[1]},${rgb[2]})`);
+    $("stateName").textContent=STATES[k].name;
+    $("stateSub").textContent=STATES[k].sub;
+    document.querySelectorAll(".chip").forEach(c=>c.setAttribute("aria-current",c.dataset.k===k));
+  }
+
+  // ── transcript ──────────────────────────────────────────────────────────
+  const log=$("log");
+  function addMsg(who,text){
+    const d=document.createElement("div"); d.className="msg "+(who==="you"?"you":"j");
+    const w=document.createElement("div"); w.className="who"; w.textContent=who==="you"?"YOU":"JARVIS";
+    const b=document.createElement("div"); b.className="body"; b.textContent=text;   // textContent = no HTML injection
+    d.appendChild(w); d.appendChild(b);
+    log.appendChild(d); while(log.children.length>7) log.removeChild(log.firstChild);
+  }
+  const REPLIES=["Right away, sir.","Consider it done.","I'm on it.","As you wish.","Processing that now.","Certainly, sir."];
+
+  // ── LIVE LINK to the real JARVIS (when served by the dashboard) ─────────
+  // Protocol + host are derived from the page URL so it works over http OR
+  // https, via localhost (app embed) OR LAN IP (phone). Falls back to a
+  // self-contained demo when no token is injected (file:// / artifact).
+  const TOKEN="__TOKEN__";
+  let live=null, connected=false, reconnects=0, cmdWatchdog=0;
+  const SMAP={standby:"standby",listening:"listening",processing:"processing",speaking:"speaking",
+              thinking:"processing",sleeping:"standby",active:"listening",idle:"standby"};
+  function haveToken(){ return TOKEN && TOKEN.indexOf("__")!==0; }
+  function connect(){
+    if(!haveToken()) return;
+    let url;
+    try{
+      const proto = location.protocol==="https:" ? "wss" : "ws";
+      const host  = location.host || "__IP__:__PORT__";
+      url = `${proto}://${host}/ws?token=${encodeURIComponent(TOKEN)}`;
+      live = new WebSocket(url);
+    }catch(_){ return; }
+    live.onopen=()=>{ connected=true; reconnects=0; $("stateSub").textContent="linked to JARVIS · live"; $("hint").textContent="live · linked"; };
+    live.onclose=()=>{ connected=false; scheduleReconnect(); };
+    live.onerror=()=>{ try{live.close();}catch(_){} };
+    live.onmessage=ev=>{
+      let m; try{ m=JSON.parse(ev.data); }catch(_){ return; }
+      if(m.type==="state" && SMAP[m.value]) setState(SMAP[m.value]);
+      else if(m.type==="status" && SMAP[m.state]) setState(SMAP[m.state]);
+      else if(m.type==="log" && m.text) addMsg(m.speaker==="user"?"you":"j", m.text);
+      else if(m.type==="fullscreen"){ try{const d=document;if(!d.fullscreenElement){const p=d.documentElement.requestFullscreen&&d.documentElement.requestFullscreen();if(p&&p.catch)p.catch(()=>{});}}catch(_){} }
+      // "شاشة أصغر / اخرج من ملء الشاشة" → exit fullscreen on command.
+      else if(m.type==="exit_fullscreen"){ try{const d=document;if(d.fullscreenElement&&d.exitFullscreen){const p=d.exitFullscreen();if(p&&p.catch)p.catch(()=>{});}}catch(_){} }
+      cmdWatchdog=0;   // any server traffic clears the "stuck" watchdog
+    };
+  }
+  function scheduleReconnect(){
+    if(!haveToken()) return;
+    const delay=Math.min(15000, 1000*Math.pow(1.6, Math.min(reconnects++,6)));
+    setTimeout(()=>{ if(!connected) connect(); }, delay);
+  }
+  connect();
+
+  // ── composer: never throws, never sticks ────────────────────────────────
+  $("composer").addEventListener("submit", e=>{
+    e.preventDefault();
+    const el=$("say"); const v=(el.value||"").trim(); if(!v) return; el.value="";
+    addMsg("you",v); setState("processing",true);
+    let sent=false;
+    if(connected && live && live.readyState===1){
+      try{ live.send(JSON.stringify({type:"command", text:v})); sent=true; }
+      catch(_){ sent=false; }
+    }
+    if(sent){
+      cmdWatchdog=Date.now();      // watched by the render loop → auto-recover
+    }else{
+      // standalone demo fallback (offline / file:// / not yet linked)
+      setTimeout(()=>{ setState("speaking");
+        addMsg("j", REPLIES[(pseudo()* REPLIES.length)|0]);
+        setTimeout(()=>setState("listening"),1600); },700);
+    }
+  });
+  // deterministic-ish pseudo-random without Math.random dependence issues
+  let _rs=0.42; function pseudo(){ _rs=(_rs*9301+49297)%233280/233280; return _rs; }
+
+  // auto-demo cycle when nobody's driving and we're not linked
+  let userLock=0, demoT=0, demoI=0, liveDrive=false;
+  const DEMO=["listening","processing","speaking","standby"];
+
+  // ── embed mode + external bridge ────────────────────────────────────────
+  // When embedded in the desktop app (?embed), hide the chat chrome. The app
+  // (or any host) drives real state through window.jarvis.* — which also stops
+  // the idle demo cycle so the orb mirrors JARVIS exactly.
+  if(location.search.indexOf("embed")>=0) document.body.classList.add("embed");
+  window.jarvis = {
+    setState: (k)=>{ liveDrive=true; userLock=Date.now(); setState(k); },
+    addMsg:   (who,text)=>{ try{ addMsg(who,text); }catch(_){}; },
+    live:     (on)=>{ liveDrive=!!on; },
+    version:  3,
+  };
+
+  // The render loop is a single persistent rAF (below). We never cancel it —
+  // browsers already throttle hidden tabs to ~near-zero, and when hidden we
+  // skip the heavy draw inside frame(). This resumes instantly on show without
+  // depending on a visibilitychange event ever firing (safer inside an
+  // embedded webview, where that event can be unreliable).
+
+  // ── render ──────────────────────────────────────────────────────────────
+  let f=0, rot=0;
+  const proj=new Array(N);
+  function frame(){
+    f++;
+    if(tMix<1) tMix=Math.min(1,tMix+0.05);
+    const color=mixColor(from.color,to.color,tMix);
+    const energy=lerp(from.energy,to.energy,tMix);
+    const pulse=lerp(from.pulse,to.pulse,tMix);
+    const spin=lerp(from.spin,to.spin,tMix);
+    liveColor=color; liveEnergy=energy; livePulse=pulse; liveSpin=spin;
+    const R0=Math.round(color[0]), G0=Math.round(color[1]), B0=Math.round(color[2]);
+
+    // watchdog: if a command was sent and no server reply in 12s, recover
+    if(cmdWatchdog && Date.now()-cmdWatchdog>12000){ cmdWatchdog=0; setState(connected?"listening":"standby"); }
+
+    // idle auto-demo (only when unlinked AND not externally driven)
+    if(!connected && !liveDrive && Date.now()-userLock>7000 && !reduce){
+      demoT++; if(demoT>150){ demoT=0; demoI=(demoI+1)%DEMO.length; setState(DEMO[demoI]); } }
+
+    rot+=0.002+spin*0.01;
+    const cr=Math.cos(rot), sr=Math.sin(rot);
+
+    ctx.clearRect(0,0,W,H);
+    ctx.globalCompositeOperation="lighter";
+
+    // rotating HUD rings
+    ctx.save(); ctx.translate(cx,cy);
+    for(let i=0;i<3;i++){
+      const rr=R*(1.35+i*0.28), a=rot*(i%2?-1:1)*(0.4+i*0.2);
+      ctx.strokeStyle=`rgba(${R0},${G0},${B0},${0.10-i*0.02})`; ctx.lineWidth=1;
+      ctx.beginPath(); ctx.arc(0,0,rr,a,a+Math.PI*1.55); ctx.stroke();
+      ctx.beginPath(); ctx.arc(0,0,rr,a+Math.PI,a+Math.PI+0.5); ctx.stroke();
+    }
+    ctx.restore();
+
+    // beat / breathe
+    const beat = cur==="speaking"
+      ? 0.5+0.5*Math.abs(Math.sin(f*0.18))*Math.abs(Math.sin(f*0.07))
+      : 0.5+0.5*Math.sin(f*0.03*pulse);
+    const breathe = 1 + (cur==="speaking"? beat*0.10 : beat*0.04*pulse);
+
+    // project particles
+    for(let i=0;i<N;i++){
+      const p=pts[i];
+      const x=p.x*cr + p.z*sr, z=-p.x*sr + p.z*cr, y=p.y;
+      const noise=0.5+0.5*Math.sin(f*0.05*p.sp + p.seed);
+      const spike=1 + energy*(0.15+p.spk*0.55)*noise*beat;
+      const rad=R*breathe*spike, depth=(z+1.6)/2.6;
+      proj[i]={x:cx+x*rad, y:cy+y*rad, z, d:depth, ix:cx+x*R*breathe, iy:cy+y*R*breathe, spk:p.spk};
+    }
+    proj.sort((a,b)=>a.z-b.z);
+
+    // spike lines — batched into ONE path (huge win over 300 strokes)
+    if(energy>0.4){
+      ctx.strokeStyle=`rgba(${R0},${G0},${B0},${0.12*energy})`; ctx.lineWidth=0.8;
+      ctx.beginPath();
+      for(let i=0;i<N;i++){ const q=proj[i]; if(q.d<0.35) continue; ctx.moveTo(q.ix,q.iy); ctx.lineTo(q.x,q.y); }
+      ctx.stroke();
+    }
+
+    // particle glows — one baked sprite, drawn per particle with alpha
+    bakeSprite(R0,G0,B0);
+    for(let i=0;i<N;i++){
+      const q=proj[i], d=q.d, rad=((0.7+q.spk*1.7)*d+0.3)*4;
+      ctx.globalAlpha=Math.max(0,Math.min(1,0.9*d));
+      ctx.drawImage(sprite, q.x-rad, q.y-rad, rad*2, rad*2);
+    }
+    ctx.globalAlpha=1;
+
+    // dense hot core (1 gradient/frame)
+    const core=ctx.createRadialGradient(cx,cy,0,cx,cy,R*0.9*breathe);
+    core.addColorStop(0,`rgba(${Math.min(255,R0+90)},${Math.min(255,G0+90)},${Math.min(255,B0+90)},${0.5+0.3*beat})`);
+    core.addColorStop(.5,`rgba(${R0},${G0},${B0},0.14)`);
+    core.addColorStop(1,`rgba(${R0},${G0},${B0},0)`);
+    ctx.fillStyle=core; ctx.beginPath(); ctx.arc(cx,cy,R*0.9*breathe,0,6.2832); ctx.fill();
+  }
+
+  function loop(){
+    // Skip the expensive draw while hidden, but keep the loop alive so it
+    // resumes the instant the tab/widget is shown again.
+    if(!document.hidden){ try{ frame(); }catch(err){ /* one bad frame must not kill the loop */ } }
+    requestAnimationFrame(loop);
+  }
+
+  // ── boot ─────────────────────────────────────────────────────────────────
+  resize();
+  addMsg("j","Systems online. I'm listening, sir.");
+  setState("listening"); userLock=0;
+  loop();
+})();
+</script>
+
+<script>/* JARVIS: back-to-dashboard chip (added by Claude) */
+try{if(location.protocol.indexOf('http')===0&&!/[?&]embed=/.test(location.search)){
+var _bk=document.createElement('a');_bk.textContent='\u2190 DASH';_bk.href='/dash';
+_bk.style.cssText='position:fixed;left:14px;bottom:14px;z-index:99999;font:600 11px/1.6 monospace;letter-spacing:.12em;color:#7dd3fc;background:rgba(2,10,20,.72);border:1px solid rgba(125,211,252,.35);border-radius:8px;padding:4px 10px;text-decoration:none;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)';
+document.body.appendChild(_bk);}}catch(_e){}</script>
+</body>
+</html>

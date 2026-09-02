@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>JARVIS — Living Knowledge Network</title>
+<style>
+  :root{
+    --void:#03080e; --ink:#e8f2ff; --dim:#7488a4; --faint:#3a4a63;
+    --master:#ffd27a; --brain1:#2fe6ff; --brain2:#9b7bff; --link:rgba(120,150,210,.10);
+    --mono:ui-monospace,"SF Mono",Menlo,"Cascadia Code",monospace;
+    --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0}
+  body{background:radial-gradient(1400px 1000px at 52% 46%,#07131f 0%,#040b13 46%,var(--void) 100%);
+    color:var(--ink);font-family:var(--sans);overflow:hidden;-webkit-font-smoothing:antialiased}
+  #net{position:fixed;inset:0;display:block;touch-action:none;cursor:grab}
+  #net:active{cursor:grabbing}
+  .hud{position:fixed;z-index:5;pointer-events:none}
+  .eyebrow{font-family:var(--mono);font-size:11px;letter-spacing:.4em;text-transform:uppercase;color:var(--faint)}
+  .brand{top:24px;left:26px;max-width:52ch}
+  .brand h1{margin:.3em 0 .15em;font-size:clamp(20px,3vw,34px);font-weight:600;letter-spacing:-.01em;line-height:1.05;text-wrap:balance}
+  .brand h1 b{color:var(--brain1);font-weight:750}
+  .brand p{margin:0;color:var(--dim);font-size:13.5px;line-height:1.5;max-width:46ch}
+  .rail{top:22px;right:20px;display:flex;flex-direction:column;gap:10px;width:216px}
+  .card{pointer-events:auto;background:rgba(8,15,25,.55);border:1px solid var(--link);border-radius:13px;
+    padding:11px 13px;backdrop-filter:blur(9px);-webkit-backdrop-filter:blur(9px)}
+  .card .row{display:flex;align-items:center;gap:9px}
+  .dot{width:9px;height:9px;border-radius:50%;flex:none;box-shadow:0 0 12px currentColor}
+  .card h2{margin:0;font-size:13.5px;font-weight:640}
+  .card .role{margin:2px 0 8px;color:var(--faint);font-family:var(--mono);font-size:10px;letter-spacing:.11em;text-transform:uppercase}
+  .metrics{display:grid;grid-template-columns:1fr 1fr;gap:6px 9px}
+  .metric .k{font-family:var(--mono);font-size:9px;letter-spacing:.09em;text-transform:uppercase;color:var(--faint)}
+  .metric .v{font-family:var(--mono);font-size:14px;font-variant-numeric:tabular-nums}
+  .ticker{left:0;right:0;bottom:0;padding:12px 26px 15px;display:flex;gap:20px;align-items:center;flex-wrap:wrap;
+    background:linear-gradient(to top,rgba(3,8,14,.85),transparent)}
+  .ticker .stat{display:flex;align-items:baseline;gap:6px;font-family:var(--mono)}
+  .ticker .k{font-size:9.5px;letter-spacing:.13em;text-transform:uppercase;color:var(--faint)}
+  .ticker .v{font-size:13.5px;font-variant-numeric:tabular-nums}
+  .ticker .flow{flex:1 1 200px;min-width:150px;color:var(--faint);font-family:var(--mono);font-size:11px;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .hint{bottom:52px;left:50%;transform:translateX(-50%);font-family:var(--mono);font-size:10px;
+    letter-spacing:.15em;text-transform:uppercase;color:var(--faint);opacity:.6}
+  @media (max-width:720px){.brand{max-width:70vw}.rail{position:static;flex-direction:row;overflow-x:auto;width:auto;padding:8px 12px}
+    .rail-wrap{position:fixed;bottom:50px;left:0;right:0;z-index:5}.hint{display:none}}
+</style>
+</head>
+<body>
+  <canvas id="net"></canvas>
+  <div class="hud brand">
+    <div class="eyebrow">JARVIS · Living Knowledge Network</div>
+    <h1>Three minds, one <b>living</b> graph.</h1>
+    <p>Every hub is a concept; every spoke a link. Signals fire across the lattice
+       as the three cores think, recall, and connect — a second brain, alive.</p>
+  </div>
+  <div class="rail-wrap"><div class="hud rail" id="rail"></div></div>
+  <div class="hud ticker">
+    <div class="stat"><span class="k">Firings/s</span><span class="v" id="fps">0</span></div>
+    <div class="stat"><span class="k">Nodes</span><span class="v" id="neu">0</span></div>
+    <div class="stat"><span class="k">Links</span><span class="v" id="syn">0</span></div>
+    <div class="stat"><span class="k">Coherence</span><span class="v" id="coh">0%</span></div>
+    <div class="flow" id="flow">knowledge bus initialising…</div>
+  </div>
+  <div class="hud hint">drag to orbit · scroll to zoom</div>
+<script>
+(() => {
+  "use strict";
+  const cv=document.getElementById("net"), ctx=cv.getContext("2d");
+  const reduce=matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const hex=h=>[parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)];
+  const rnd=(a,b)=>a+Math.random()*(b-a);
+
+  const BRAINS=[
+    {id:0,name:"JARVIS",role:"Master · Orchestrator",color:"#ffd27a",c:[0,-190,0],subs:5,
+     metrics:{Focus:"strategic",State:"awake"}},
+    {id:1,name:"Brain I",role:"Multi-Agent Reasoning",color:"#2fe6ff",c:[-300,150,40],subs:7,
+     metrics:{Agents:"9",Depth:"deep"}},
+    {id:2,name:"Brain II",role:"Second Mind · Knowledge",color:"#9b7bff",c:[300,150,-40],subs:7,
+     metrics:{Notes:"vault",Recall:"vector"}},
+  ];
+  const RGB=BRAINS.map(b=>hex(b.color));
+
+  // ── build a hub-and-spoke knowledge graph: brain core → sub-hubs → satellites ──
+  const nodes=[];   // {p,brain,kind:core|hub|sat,size,fire,seed,hub}
+  const links=[];   // {a,c,trunk,cool}
+  const NK={core:0,hub:1,sat:2};
+  const addNode=(p,brain,kind,size,hub)=>{nodes.push({p,brain,kind,size,fire:0,seed:rnd(0,6.28),base:size,hub});return nodes.length-1;};
+  const addLink=(a,c,trunk)=>links.push({a,c,trunk,cool:0});
+
+  BRAINS.forEach(b=>{
+    b.coreIdx=addNode([...b.c],b.id,"core",6.5);
+    b.hubIdx=[];
+    for(let s=0;s<b.subs;s++){
+      // sub-hub on a sphere around the brain core
+      const th=rnd(0,6.283), ph=Math.acos(rnd(-1,1)), rr=rnd(150,220);
+      const hp=[b.c[0]+Math.sin(ph)*Math.cos(th)*rr, b.c[1]+Math.cos(ph)*rr*0.7, b.c[2]+Math.sin(ph)*Math.sin(th)*rr];
+      const hi=addNode(hp,b.id,"hub",rnd(3.2,4.6),null);
+      b.hubIdx.push(hi); addLink(hi,b.coreIdx,false);
+      // satellites bursting radially from the sub-hub
+      const nsat=10+((Math.random()*16)|0);
+      for(let k=0;k<nsat;k++){
+        const t2=rnd(0,6.283), p2=Math.acos(rnd(-1,1)), r2=rnd(28,64);
+        const sp=[hp[0]+Math.sin(p2)*Math.cos(t2)*r2, hp[1]+Math.cos(p2)*r2, hp[2]+Math.sin(p2)*Math.sin(t2)*r2];
+        const si=addNode(sp,b.id,"sat",rnd(1.1,2.1),hi);
+        addLink(si,hi,false);
+        if(Math.random()<0.18){ const oj=b.hubIdx[(Math.random()*b.hubIdx.length)|0]; if(oj!==hi) addLink(si,oj,false); }
+      }
+    }
+  });
+  // trunk links: core↔core + a few cross sub-hub links (purple bus)
+  addLink(BRAINS[0].coreIdx,BRAINS[1].coreIdx,true);
+  addLink(BRAINS[0].coreIdx,BRAINS[2].coreIdx,true);
+  addLink(BRAINS[1].coreIdx,BRAINS[2].coreIdx,true);
+  for(let k=0;k<10;k++){const A=BRAINS[(Math.random()*3)|0],B=BRAINS[(Math.random()*3)|0];
+    if(A.id!==B.id) addLink(A.hubIdx[(Math.random()*A.hubIdx.length)|0],B.hubIdx[(Math.random()*B.hubIdx.length)|0],true);}
+
+  // adjacency for signal propagation
+  const adj=nodes.map(()=>[]);
+  links.forEach((l,i)=>{adj[l.a].push({l:i,o:l.c});adj[l.c].push({l:i,o:l.a});});
+  const signals=[];
+  function fire(ni,depth){
+    nodes[ni].fire=1;
+    if(depth<=0) return;
+    const outs=adj[ni]; if(!outs.length) return;
+    const k=1+((Math.random()*2)|0);
+    for(let x=0;x<k;x++){const e=outs[(Math.random()*outs.length)|0],s=links[e.l];
+      if(s.cool>0) continue; s.cool=5;
+      signals.push({from:ni,to:e.o,t:0,spd:0.03+Math.random()*0.035,brain:nodes[ni].brain,depth});}
+  }
+  let fps=0;
+
+  // ── camera ──
+  let yaw=0.5,pitch=-0.14,tYaw=0.5,tPitch=-0.14,zoom=0.92,tZoom=0.92,drag=false,lx=0,ly=0,idle=0;
+  let W,H,DPR,cx,cy,focal;
+  function resize(){DPR=Math.min(devicePixelRatio||1,2);W=cv.clientWidth;H=cv.clientHeight;
+    cv.width=W*DPR;cv.height=H*DPR;ctx.setTransform(DPR,0,0,DPR,0,0);cx=W/2;cy=H/2;focal=Math.min(W,H)*0.95;}
+  addEventListener("resize",resize);
+  cv.addEventListener("pointerdown",e=>{drag=true;idle=0;lx=e.clientX;ly=e.clientY;cv.setPointerCapture(e.pointerId);});
+  cv.addEventListener("pointermove",e=>{if(!drag)return;tYaw+=(e.clientX-lx)*0.006;tPitch+=(e.clientY-ly)*0.006;
+    tPitch=Math.max(-1.3,Math.min(1.3,tPitch));lx=e.clientX;ly=e.clientY;});
+  addEventListener("pointerup",()=>drag=false);
+  cv.addEventListener("wheel",e=>{e.preventDefault();tZoom=Math.max(.5,Math.min(2.4,tZoom*(e.deltaY<0?1.08:0.92)));},{passive:false});
+  const cyaw=[0,0],cpit=[0,0];
+  function project(p){const cy_=cyaw[0],sy=cyaw[1],cp=cpit[0],sp=cpit[1];
+    let x=p[0]*cy_+p[2]*sy, z=-p[0]*sy+p[2]*cy_, y=p[1];
+    let y2=y*cp - z*sp, z2=y*sp + z*cp; x*=zoom;y2*=zoom;z2*=zoom;
+    const d=focal/(focal+z2+560); return [cx+x*d,cy+y2*d,z2,d];}
+
+  // ── HUD ──
+  const rail=document.getElementById("rail"), $=id=>document.getElementById(id);
+  BRAINS.forEach(b=>{const c=document.createElement("div");c.className="card";
+    c.innerHTML=`<div class="row"><span class="dot" style="color:${b.color};background:${b.color}"></span><h2>${b.name}</h2></div>
+      <div class="role">${b.role}</div><div class="metrics">${Object.entries(b.metrics).map(([k,v])=>
+      `<div class="metric"><span class="k">${k}</span><span class="v">${v}</span></div>`).join("")}
+      <div class="metric"><span class="k">Fire</span><span class="v" data-b="${b.id}">0%</span></div></div>`;
+    rail.appendChild(c);});
+  $("neu").textContent=nodes.length; $("syn").textContent=links.length;
+  const FLOWS=["master ▸ Brain I ▸ reason","Brain II ▸ recall ▸ master","learning ▸ all ▸ broadcast",
+    "Brain I ⇄ Brain II ▸ cross-ref","voice ▸ master ▸ intent","concept ▸ linked ▸ [[wiki]]"];
+  let frame=0,flowT=0,flowI=0,fpsShown=0;
+
+  function step(){
+    frame++;
+    if(!drag){idle++; if(idle>80&&!reduce) tYaw+=0.0014;}
+    yaw+=(tYaw-yaw)*0.08;pitch+=(tPitch-pitch)*0.08;zoom+=(tZoom-zoom)*0.1;
+    cyaw[0]=Math.cos(yaw);cyaw[1]=Math.sin(yaw);cpit[0]=Math.cos(pitch);cpit[1]=Math.sin(pitch);
+
+    if(!reduce && Math.random()<0.6){const b=BRAINS[(Math.random()*3)|0]; fire(b.hubIdx[(Math.random()*b.hubIdx.length)|0],3);}
+    if(frame%80===0) fire(BRAINS[0].coreIdx,4);
+
+    ctx.clearRect(0,0,W,H);
+    const P=nodes.map(n=>project(n.p));
+    ctx.globalCompositeOperation="lighter";
+
+    // links (spokes faint, trunks brighter purple)
+    for(const l of links){ if(l.cool>0)l.cool--; const A=P[l.a],B=P[l.c],d=(A[3]+B[3])/2;
+      const rgb=l.trunk?[150,120,255]:RGB[nodes[l.a].brain];
+      ctx.strokeStyle=`rgba(${rgb[0]},${rgb[1]},${rgb[2]},${(l.trunk?0.34:0.10)*d})`;
+      ctx.lineWidth=(l.trunk?1.3:0.55)*d; ctx.beginPath();ctx.moveTo(A[0],A[1]);ctx.lineTo(B[0],B[1]);ctx.stroke();}
+
+    // signals
+    for(let i=signals.length-1;i>=0;i--){const sg=signals[i]; sg.t+=sg.spd*(reduce?0.5:1);
+      if(sg.t>=1){ fire(sg.to,sg.depth-1); signals.splice(i,1); fps++; continue;}
+      const A=P[sg.from],B=P[sg.to],t=sg.t,x=A[0]+(B[0]-A[0])*t,y=A[1]+(B[1]-A[1])*t,d=A[3]+(B[3]-A[3])*t;
+      const rgb=RGB[sg.brain],r=2.3*d,g=ctx.createRadialGradient(x,y,0,x,y,r*4);
+      g.addColorStop(0,`rgba(240,252,255,${.95*d})`);g.addColorStop(.4,`rgba(${rgb[0]},${rgb[1]},${rgb[2]},${.85*d})`);
+      g.addColorStop(1,`rgba(${rgb[0]},${rgb[1]},${rgb[2]},0)`);
+      ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,r*4,0,6.2832);ctx.fill();}
+
+    // nodes back-to-front; hubs get bright rings like the reference
+    const order=[...nodes.keys()].sort((a,b)=>P[b][2]-P[a][2]);
+    for(const i of order){const n=nodes[i],pr=P[i],d=pr[3],rgb=RGB[n.brain];
+      n.fire*=0.9;
+      const tw=reduce?1:0.72+0.28*Math.sin(frame*0.04+n.seed);
+      const isHub=n.kind!==NK.sat;
+      const rad=(n.base*d*(n.kind===NK.core?1.5:1))*(1+n.fire*1.5)*tw;
+      const halo=rad*(isHub?5.5:3)*(1+n.fire);
+      const gg=ctx.createRadialGradient(pr[0],pr[1],0,pr[0],pr[1],halo);
+      const bright=Math.min(1,(isHub?0.62:0.34)+n.fire);
+      gg.addColorStop(0,`rgba(${Math.min(255,rgb[0]+80)},${Math.min(255,rgb[1]+80)},${Math.min(255,rgb[2]+80)},${bright*d})`);
+      gg.addColorStop(.5,`rgba(${rgb[0]},${rgb[1]},${rgb[2]},${0.13*d})`);
+      gg.addColorStop(1,`rgba(${rgb[0]},${rgb[1]},${rgb[2]},0)`);
+      ctx.fillStyle=gg;ctx.beginPath();ctx.arc(pr[0],pr[1],halo,0,6.2832);ctx.fill();
+      // concentric ring for hubs (the glowing-hub look)
+      if(isHub){ctx.strokeStyle=`rgba(${Math.min(255,rgb[0]+90)},${Math.min(255,rgb[1]+90)},${Math.min(255,rgb[2]+90)},${(0.5+n.fire*0.4)*d})`;
+        ctx.lineWidth=1.1*d;ctx.beginPath();ctx.arc(pr[0],pr[1],rad*1.9,0,6.2832);ctx.stroke();}
+      ctx.fillStyle=`rgba(244,250,255,${(isHub?0.95:0.7)*d})`;ctx.beginPath();ctx.arc(pr[0],pr[1],Math.max(.5,rad),0,6.2832);ctx.fill();}
+
+    // brain labels
+    ctx.globalCompositeOperation="source-over";
+    BRAINS.forEach(b=>{const pr=P[b.coreIdx];if(pr[2]>420)return;
+      ctx.font="600 12px "+getComputedStyle(document.body).fontFamily;
+      ctx.fillStyle=`rgba(232,242,255,${Math.min(1,pr[3])*0.9})`;ctx.textAlign="center";
+      ctx.fillText(b.name.toUpperCase(),pr[0],pr[1]-38*zoom*pr[3]);});
+
+    if(frame%12===0){fpsShown+=(fps*5-fpsShown)*0.4;fps=Math.max(0,fps*0.4);
+      $("fps").textContent=Math.round(fpsShown);$("coh").textContent=(84+Math.round(12*Math.abs(Math.sin(frame*0.008))))+"%";
+      BRAINS.forEach(b=>{const act=b.hubIdx.reduce((s,i)=>s+nodes[i].fire,0)/b.hubIdx.length;
+        const e=document.querySelector(`.v[data-b="${b.id}"]`);if(e)e.textContent=Math.round(Math.min(1,act*2.5)*100)+"%";});}
+    if(frame-flowT>140){flowT=frame;flowI=(flowI+1)%FLOWS.length;$("flow").textContent="▸ "+FLOWS[flowI];}
+    requestAnimationFrame(step);
+  }
+  resize(); fire(BRAINS[0].coreIdx,4); step();
+})();
+</script>
+
+<script>/* JARVIS: back-to-dashboard chip (added by Claude) */
+try{if(location.protocol.indexOf('http')===0&&!/[?&]embed=/.test(location.search)){
+var _bk=document.createElement('a');_bk.textContent='\u2190 DASH';_bk.href='/dash';
+_bk.style.cssText='position:fixed;left:14px;bottom:14px;z-index:99999;font:600 11px/1.6 monospace;letter-spacing:.12em;color:#7dd3fc;background:rgba(2,10,20,.72);border:1px solid rgba(125,211,252,.35);border-radius:8px;padding:4px 10px;text-decoration:none;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)';
+document.body.appendChild(_bk);}}catch(_e){}</script>
+</body>
+</html>

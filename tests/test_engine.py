@@ -107,6 +107,61 @@ def test_speech_reaches_the_speaker_and_transcripts_reach_the_display() -> None:
     assert all(len(chunk) <= SPEAKER_FORMAT.bytes_for_duration(50) for chunk in sink.written)
 
 
+def test_a_streamed_turn_coalesces_into_one_message() -> None:
+    """The reported bug: the service streams a turn word by word, and each
+    word became its own line. Now the words accumulate into ONE growing
+    display message and ONE committed line per turn."""
+    registry = ToolRegistry()
+    presenter = RecordingPresenter()
+    client = ScriptedClient(
+        [
+            [
+                # One assistant turn arriving as five separate chunks, exactly
+                # as the live native-audio service delivers it.
+                AssistantTranscript(text="يا هلا", is_final=False),
+                AssistantTranscript(text="ومرحبا", is_final=False),
+                AssistantTranscript(text="سيدي،", is_final=False),
+                AssistantTranscript(text="شلونك", is_final=False),
+                AssistantTranscript(text="اليوم؟", is_final=False),
+                TurnComplete(),
+            ]
+        ]
+    )
+    engine = _engine(client, registry, presenter)
+    asyncio.run(engine.run(max_sessions=1))
+
+    # One finished line for the whole turn, not five.
+    assert presenter.assistant_lines == ["يا هلا ومرحبا سيدي، شلونك اليوم؟"]
+    # The live display grew: each chunk pushed the accumulated text so far,
+    # and the last partial already held the complete sentence.
+    assert [speaker for speaker, _ in presenter.partials] == ["assistant"] * 5
+    assert presenter.partials[0][1] == "يا هلا"
+    assert presenter.partials[-1][1] == "يا هلا ومرحبا سيدي، شلونك اليوم؟"
+
+
+def test_a_speaker_switch_commits_the_previous_turn() -> None:
+    """No explicit end-of-user-turn arrives; the assistant starting to speak
+    is what finishes the user's line."""
+    registry = ToolRegistry()
+    presenter = RecordingPresenter()
+    client = ScriptedClient(
+        [
+            [
+                UserTranscript(text="تقدر", is_final=False),
+                UserTranscript(text="تسوي", is_final=False),
+                AssistantTranscript(text="أكيد", is_final=False),
+                AssistantTranscript(text="أقدر", is_final=False),
+                TurnComplete(),
+            ]
+        ]
+    )
+    engine = _engine(client, registry, presenter)
+    asyncio.run(engine.run(max_sessions=1))
+
+    assert presenter.user_lines == ["تقدر تسوي"]
+    assert presenter.assistant_lines == ["أكيد أقدر"]
+
+
 def test_microphone_audio_is_streamed_up() -> None:
     registry = ToolRegistry()
     presenter = RecordingPresenter()

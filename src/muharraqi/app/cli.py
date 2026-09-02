@@ -228,7 +228,14 @@ def _announce_dashboard(server: DashboardServer, host: str) -> None:
     print(f"    {server.url()}")
     if host not in {"127.0.0.1", "localhost"}:
         print(f"    {server.lan_url()}   (from another device on this network)")
-    print("  This link contains the access key. Anyone without it gets 401.\n")
+    print("  This link contains the access key. Anyone without it gets 401.")
+    # Plain ASCII on purpose: a cp1252 Windows console cannot print the
+    # menu glyph, and a crashed announcement would stop the whole server.
+    print(
+        "  More screens via the menu button on the page: /hub /live /answer "
+        "/core /neural /mesh\n  /graph /network /mind /terminals /vault "
+        "/radar - same browser, no key needed again.\n"
+    )
 
 
 async def _run_with_dashboard(

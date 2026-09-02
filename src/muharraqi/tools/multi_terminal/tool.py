@@ -48,6 +48,65 @@ class _Job:
 _jobs: dict[str, _Job] = {}
 
 
+def snapshot() -> dict[str, Any]:
+    """The dashboard terminals board's view of the live jobs. Read-only.
+
+    Shaped for the restored board page: groups of sessions, each with the
+    fields the page renders. Muharraqi keeps flat named jobs, so they all
+    live in one 'primary' group.
+    """
+    sessions: list[dict[str, Any]] = []
+    with _lock:
+        for job in _jobs.values():
+            job.drain()
+            running = job.process.poll() is None
+            sessions.append(
+                {
+                    "name": job.name,
+                    "command": job.command,
+                    "last_cmd": job.command,
+                    "cwd": "",
+                    "running": 1 if running else 0,
+                    "alive": running,
+                    "history": job.output[-8:],
+                    "previous": [],
+                }
+            )
+    return {
+        "cap": 50,
+        "count": len(sessions),
+        "groups": {"primary": sessions} if sessions else {},
+    }
+
+
+def board_action(params: Mapping[str, Any], context: ToolContext) -> str:
+    """One button press from the dashboard board, in the old board's verbs.
+
+    Sessions here ARE background jobs, so 'open' without a command has
+    nothing to create - the board is told so instead of being humoured.
+    """
+    action = str(params.get("action") or "").strip().lower()
+    name = str(params.get("session") or params.get("name") or "").strip()
+    command = str(params.get("command") or "").strip()
+
+    if action in {"open", "start", "run"} and not command:
+        return (
+            "Sessions here are background jobs: use Run with a command to "
+            "start one. There is no empty session to open."
+        )
+    if action in {"open", "start", "run"}:
+        result = multi_terminal(
+            {"action": "start", "name": name or "board", "command": command}, context
+        )
+    elif action in {"close", "stop", "kill"}:
+        result = multi_terminal({"action": "stop", "name": name}, context)
+    elif action == "read":
+        result = multi_terminal({"action": "read", "name": name}, context)
+    else:
+        result = multi_terminal({"action": "list"}, context)
+    return result.text if isinstance(result, ToolResult) else str(result)
+
+
 def _start(name: str, command: str) -> subprocess.Popen[str]:
     """Injectable seam: tests replace this so nothing really spawns."""
     return subprocess.Popen(

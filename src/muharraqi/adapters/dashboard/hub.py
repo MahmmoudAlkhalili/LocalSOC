@@ -46,6 +46,15 @@ class DashboardHub:
         self.on_voice: Callable[[bytes], Awaitable[bool]] | None = None
         #: Returns the resulting muted state.
         self.on_mute: Callable[[], bool] | None = None
+        #: The terminals board: run one action, and snapshot the live jobs.
+        #: Both blocking-safe (the server runs them in a worker thread).
+        self.on_terminal: Callable[[dict[str, Any]], str] | None = None
+        self.on_terminal_snapshot: Callable[[], dict[str, Any]] | None = None
+        #: Starts a read-only Claude diagnosis; returns the job id.
+        self.on_claude_report: Callable[[], str] | None = None
+        #: The live tool roster, for the knowledge graph. Plain names only,
+        #: so the hub still never imports the registry.
+        self.tool_names: tuple[str, ...] = ()
 
     # ------------------------------------------------------------ engine side
 
@@ -142,6 +151,13 @@ class DashboardHub:
 
     def assistant_said(self, text: str) -> None:
         self.publish({"type": "log", "speaker": "jarvis", "text": text})
+
+    def transcript_delta(self, speaker: str, text: str) -> None:
+        # The live, growing turn. The page fills ONE bubble from these, then
+        # replaces it with the matching "log" when the turn finishes - so a
+        # spoken turn is a single message that fills in, not a line per word.
+        who = "jarvis" if speaker == "assistant" else "user"
+        self.publish({"type": "transcript", "speaker": who, "text": text})
 
     def tool_started(self, name: str) -> None:
         self.publish({"type": "log", "speaker": "system", "text": f"Running {name}..."})

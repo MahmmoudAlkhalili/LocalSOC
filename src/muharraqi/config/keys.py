@@ -9,7 +9,9 @@ Sources, in order (environment overrides ``.env``):
 
 * Gemini - each name in :data:`API_KEY_ENV_VARS`, then the comma-separated
   ``MUHARRAQI_GEMINI_API_KEYS`` spare pool;
-* Groq - ``GROQ_API_KEY``, then the ``MUHARRAQI_GROQ_API_KEYS`` pool.
+* Groq - ``GROQ_API_KEY``, then the ``MUHARRAQI_GROQ_API_KEYS`` pool;
+* OpenAI - ``OPENAI_API_KEY``, then the ``MUHARRAQI_OPENAI_API_KEYS`` pool
+  (used only by the computer_use tool today).
 """
 
 from __future__ import annotations
@@ -23,12 +25,15 @@ __all__ = [
     "GEMINI_POOL_ENV_VAR",
     "GROQ_MODELS",
     "GROQ_POOL_ENV_VAR",
+    "OPENAI_POOL_ENV_VAR",
     "gemini_keys",
     "groq_keys",
+    "openai_keys",
 ]
 
 GEMINI_POOL_ENV_VAR = "MUHARRAQI_GEMINI_API_KEYS"
 GROQ_POOL_ENV_VAR = "MUHARRAQI_GROQ_API_KEYS"
+OPENAI_POOL_ENV_VAR = "MUHARRAQI_OPENAI_API_KEYS"
 
 #: Groq models to try, in order. Groq retires models without notice (the
 #: 70B Llama vanished overnight with a 404), so every Groq caller walks this
@@ -68,3 +73,8 @@ def gemini_keys() -> list[str]:
 def groq_keys() -> list[str]:
     """Every usable Groq key, primary first."""
     return _collect(_environment(), ("GROQ_API_KEY",), GROQ_POOL_ENV_VAR)
+
+
+def openai_keys() -> list[str]:
+    """Every usable OpenAI key, primary first."""
+    return _collect(_environment(), ("OPENAI_API_KEY",), OPENAI_POOL_ENV_VAR)

@@ -40,6 +40,12 @@ class ConsolePresenter:
     def assistant_said(self, text: str) -> None:
         self._write(f"[{self._assistant_name.lower()}]", text)
 
+    def transcript_delta(self, speaker: str, text: str) -> None:
+        # The console shows one finished line per turn (via user_said /
+        # assistant_said), not a redraw per word: a terminal cannot rewrite a
+        # printed line cleanly, and word-per-line is the very noise we removed.
+        pass
+
     def tool_started(self, name: str) -> None:
         self._write("[tool]", f"{name} running...")
 
@@ -61,6 +67,9 @@ class RecordingPresenter:
     states: list[ConversationState] = field(default_factory=list)
     user_lines: list[str] = field(default_factory=list)
     assistant_lines: list[str] = field(default_factory=list)
+    #: The last accumulated text seen per speaker, so a test can assert the
+    #: live turn grew rather than arriving in one lump.
+    partials: list[tuple[str, str]] = field(default_factory=list)
     tools_started: list[str] = field(default_factory=list)
     tools_finished: list[tuple[str, str, bool]] = field(default_factory=list)
     notices: list[str] = field(default_factory=list)
@@ -74,6 +83,9 @@ class RecordingPresenter:
 
     def assistant_said(self, text: str) -> None:
         self.assistant_lines.append(text)
+
+    def transcript_delta(self, speaker: str, text: str) -> None:
+        self.partials.append((speaker, text))
 
     def tool_started(self, name: str) -> None:
         self.tools_started.append(name)

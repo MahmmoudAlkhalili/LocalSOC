@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JARVIS — Command Hub</title>
+<style>
+  :root{
+    --bg:#04060c; --panel:#0a1120; --edge:#12263a; --line:#173049;
+    --ink:#d5ecff; --dim:#6a8aad; --accent:#22d3ee; --claude:#c084fc;
+    --ok:#34d399; --bad:#f87171; --warn:#f59e0b;
+  }
+  @media(prefers-color-scheme:light){
+    :root{--bg:#eef4fb;--panel:#fff;--edge:#cfe0f0;--line:#e3edf7;--ink:#102337;--dim:#5a7593;--accent:#0e8ba8}
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{background:radial-gradient(1300px 700px at 50% -8%,#0a1730,#04060c 72%);
+    color:var(--ink);font:13px/1.5 -apple-system,Segoe UI,Roboto,system-ui,sans-serif;
+    height:100vh;display:flex;flex-direction:column;overflow:hidden}
+  header{display:flex;align-items:center;gap:14px;padding:11px 18px;border-bottom:1px solid var(--edge);
+    background:linear-gradient(180deg,#0b1524,#070c15)}
+  header h1{margin:0;font-size:15px;letter-spacing:1px;font-weight:600}
+  header h1 b{color:var(--accent)}
+  .pill{font-size:12px;color:var(--dim);border:1px solid var(--line);border-radius:999px;padding:3px 10px}
+  .pill b{color:var(--ink)}
+  #brainPill b{color:var(--accent)}
+  nav{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap}
+  nav a{font-size:12px;color:var(--dim);text-decoration:none;border:1px solid var(--line);
+    border-radius:7px;padding:4px 9px}
+  nav a:hover{color:var(--accent);border-color:var(--accent)}
+  .back{background:var(--panel);border:1px solid var(--line);color:var(--ink);
+    width:34px;height:32px;border-radius:8px;font-size:17px;cursor:pointer;flex:0 0 auto}
+  .back:hover{border-color:var(--accent);color:var(--accent)}
+  .toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 16px;
+    border-bottom:1px solid var(--edge);background:#070d18}
+  @media(prefers-color-scheme:light){.toolbar{background:#f2f7fc}}
+  .tb-group{display:flex;gap:6px;flex-wrap:wrap}
+  .tb-actions{margin-left:auto}
+  .toolbar a,.tb{font-size:12px;color:var(--dim);text-decoration:none;background:var(--panel);
+    border:1px solid var(--line);border-radius:7px;padding:5px 10px;cursor:pointer;white-space:nowrap}
+  .toolbar a:hover,.tb:hover{color:var(--accent);border-color:var(--accent)}
+  .tb.busy{opacity:.5;pointer-events:none}
+  #toast{position:fixed;bottom:64px;left:50%;transform:translateX(-50%);background:var(--panel);
+    border:1px solid var(--accent);color:var(--ink);padding:9px 16px;border-radius:10px;
+    font-size:13px;opacity:0;transition:opacity .3s;pointer-events:none;z-index:50;max-width:80vw;text-align:center}
+  #toast.show{opacity:1}
+  .row.clk{cursor:pointer} .row.clk:hover{border-color:var(--accent)}
+  .chip{cursor:pointer} .chip:hover{border-color:var(--accent);color:var(--ink)}
+  #modal{position:fixed;inset:0;background:rgba(2,6,14,0.72);backdrop-filter:blur(3px);
+    display:none;align-items:center;justify-content:center;z-index:60;padding:20px}
+  #modal.show{display:flex}
+  .modal-card{background:var(--panel);border:1px solid var(--accent);border-radius:14px;
+    max-width:640px;width:100%;max-height:80vh;display:flex;flex-direction:column;
+    box-shadow:0 12px 60px rgba(0,0,0,.6);animation:in .2s ease}
+  .modal-head{display:flex;align-items:center;gap:10px;padding:13px 18px;border-bottom:1px solid var(--line);
+    font-size:15px;font-weight:600}
+  .modal-head #modalX{margin-left:auto;background:transparent;border:1px solid var(--line);color:var(--ink);
+    width:30px;height:28px;border-radius:7px;cursor:pointer}
+  .modal-head #modalX:hover{border-color:var(--bad);color:var(--bad)}
+  .modal-body{overflow-y:auto;padding:14px 18px;display:flex;flex-direction:column;gap:10px}
+  .fld{border-bottom:1px solid var(--line);padding-bottom:8px}
+  .fld .k{font-size:11px;color:var(--accent);text-transform:uppercase;letter-spacing:.4px;margin-bottom:3px}
+  .fld .v{font-size:13px;white-space:pre-wrap;word-break:break-word;color:var(--ink)}
+  .grid{flex:1;display:grid;gap:1px;background:var(--edge);min-height:0;
+    grid-template-columns:repeat(3,1fr);grid-template-rows:1fr 1fr;overflow:hidden}
+  .card{background:var(--bg);display:flex;flex-direction:column;min-height:0;overflow:hidden}
+  .card h2{margin:0;padding:8px 13px;font-size:12px;font-weight:600;letter-spacing:.4px;
+    border-bottom:1px solid var(--line);display:flex;align-items:center;gap:7px;background:var(--panel)}
+  .card h2 .dot{width:7px;height:7px;border-radius:50%;background:var(--ok);box-shadow:0 0 7px var(--ok);animation:p 2s infinite}
+  .card h2 .n{margin-left:auto;color:var(--dim);font-weight:400}
+  @keyframes p{50%{opacity:.4}}
+  .body{flex:1;overflow-y:auto;padding:9px 12px;display:flex;flex-direction:column;gap:6px;font-size:12.5px}
+  .row{border:1px solid var(--line);border-radius:8px;padding:6px 9px;background:#0a1220;animation:in .2s ease}
+  @media(prefers-color-scheme:light){.row{background:#f5f9fe}}
+  @keyframes in{from{opacity:0;transform:translateY(4px)}}
+  .row .m{font-size:10.5px;color:var(--dim);display:flex;gap:7px;margin-bottom:2px}
+  .row .m .k{color:var(--accent);text-transform:uppercase;letter-spacing:.4px}
+  .row .t{white-space:pre-wrap;word-break:break-word}
+  .row.claude .k{color:var(--claude)} .row.claude{border-color:#33285a}
+  .row.ok .k{color:var(--ok)} .row.bad .k{color:var(--bad)}
+  .chip{display:inline-block;font-size:11px;border:1px solid var(--line);border-radius:6px;
+    padding:2px 7px;margin:2px 3px 0 0;color:var(--dim)}
+  .chip b{color:var(--ink)}
+  .empty{color:var(--dim);font-style:italic;text-align:center;margin-top:24px}
+  .big{font-size:15px;text-align:center;padding:14px 10px;white-space:pre-wrap;word-break:break-word}
+  /* chat card spans full width bottom-left area */
+  #chatWrap{display:flex;gap:6px;padding:8px 12px;border-top:1px solid var(--line);background:var(--panel)}
+  #chatIn{flex:1;background:#0a1424;border:1px solid var(--line);border-radius:8px;color:var(--ink);
+    padding:7px 10px;font-size:13px;outline:none}
+  #chatSend{background:var(--accent);color:#04121a;border:none;border-radius:8px;padding:7px 14px;
+    font-weight:700;cursor:pointer}
+  .stat{display:flex;gap:8px;flex-wrap:wrap}
+  .stat .box{border:1px solid var(--line);border-radius:8px;padding:7px 10px;text-align:center;flex:1;min-width:70px}
+  .stat .box .v{font-size:19px;font-weight:700;color:var(--accent)}
+  .stat .box .l{font-size:10px;color:var(--dim);text-transform:uppercase;letter-spacing:.4px}
+  @media(max-width:1000px){.grid{grid-template-columns:1fr 1fr;grid-template-rows:repeat(3,1fr)}}
+  @media(max-width:640px){.grid{grid-template-columns:1fr;grid-auto-rows:minmax(180px,1fr);grid-template-rows:none;overflow-y:auto}}
+</style>
+</head>
+<body>
+<header>
+  <button class="back" id="backBtn" title="رجوع / Back">←</button>
+  <h1><b>J.A.R.V.I.S</b> · <span id="hubTitle">مركز القيادة / Command Hub</span></h1>
+  <span class="pill" id="brainPill">🧠 <b id="brainIcon">·</b> <b id="brainName">—</b></span>
+  <span class="pill">مهارات <b id="skN">0</b></span>
+  <span class="pill">ريبو <b id="repoN">0</b></span>
+  <span class="pill" id="megaPill" title="المستودع الموحّد — كل القدرات خلف باب واحد / unified megarepo">🧬 موحّد <b id="megaN">0</b></span>
+  <span class="pill" id="failPill">فشل مفتوح <b id="failN">0</b></span>
+</header>
+<div class="toolbar">
+  <div class="tb-group" id="screensNav"></div>
+  <div class="tb-group tb-actions">
+    <button class="tb" data-act="refresh" title="تحديث كل اللوحات / Refresh all panels">🔄 تحديث</button>
+    <button class="tb" data-act="diagnose" title="Claude يشخّص النظام (قراءة فقط) / Claude diagnoses (read-only)">🔧 تشخيص</button>
+    <button class="tb" data-act="fullscreen" title="ملء الشاشة / Fullscreen">⛶ ملء</button>
+    <button class="tb" data-act="theme" title="فاتح/غامق / Light/Dark">🌓 المظهر</button>
+    <button class="tb" data-act="copy" title="نسخ آخر جواب / Copy last answer">📋 نسخ</button>
+  </div>
+</div>
+<div class="grid">
+  <section class="card">
+    <h2><span class="dot"></span>💬 Latest Answer<span class="n" id="ansTs"></span></h2>
+    <div class="body"><div class="big empty" id="answer">Awaiting your command, sir.</div></div>
+  </section>
+  <section class="card">
+    <h2><span class="dot"></span>🧠 Live Thinking<span class="n" id="thinkN"></span></h2>
+    <div class="body" id="think"><div class="empty">inner monologue…</div></div>
+  </section>
+  <section class="card">
+    <h2><span class="dot" style="background:var(--claude);box-shadow:0 0 7px var(--claude)"></span>🖥️ JARVIS ⇄ Claude<span class="n" id="claudeSt"></span></h2>
+    <div class="body" id="claude"><div class="empty">self-heal activity…</div></div>
+  </section>
+  <section class="card">
+    <h2><span class="dot"></span>🧩 Skills &amp; Repos</h2>
+    <div class="body" id="skills"><div class="empty">loading…</div></div>
+  </section>
+  <section class="card">
+    <h2><span class="dot"></span>🧾 Failures</h2>
+    <div class="body" id="fails"><div class="empty">loading…</div></div>
+  </section>
+  <section class="card">
+    <h2><span class="dot"></span>⚙️ System &amp; Brains</h2>
+    <div class="body" id="sys"><div class="empty">loading…</div></div>
+  </section>
+</div>
+<div id="chatWrap">
+  <input id="chatIn" placeholder="اسأل جارفيس… (الجواب يظهر ملء الشاشة على /answer)  ·  Ask JARVIS…" autocomplete="off">
+  <button id="chatSend">إرسال ▸</button>
+</div>
+<div id="toast"></div>
+<div id="modal"><div class="modal-card">
+  <div class="modal-head"><span id="modalTitle">—</span><button id="modalX">✕</button></div>
+  <div class="modal-body" id="modalBody"></div>
+</div></div>
+<script>
+const TOKEN="__TOKEN__";
+const H={headers:{"Authorization":"Bearer "+TOKEN},cache:"no-store"};
+const HJ={headers:{"Authorization":"Bearer "+TOKEN,"Content-Type":"application/json"}};
+const $=id=>document.getElementById(id);
+const esc=s=>(s||"").replace(/[<>&]/g,c=>({"<":"&lt;",">":"&gt;","&":"&amp;"}[c]));
+let ansTs="";
+
+async function jget(u){ try{ return await (await fetch(u,H)).json(); }catch(e){ return null; } }
+
+async function pollAnswer(){
+  const d=await jget("/api/last-answer");
+  if(d&&d.text&&d.ts!==ansTs){ ansTs=d.ts;
+    const a=$("answer"); a.classList.remove("empty"); a.textContent=d.text;
+    $("ansTs").textContent=(d.ts||"").slice(11,19); }
+}
+async function pollThink(){
+  const d=await jget("/selftalk-data"); if(!d) return;
+  const m=(d.monologue||[]).slice(-14);
+  if(m.length){ $("think").innerHTML=m.map(x=>{
+    const k=(x.kind||"").toLowerCase(); const cls=(k.includes("error")?"bad":(k==="fixes"?"ok":""));
+    return `<div class="row ${cls}"><div class="m"><span class="k">${esc(x.kind||"·")}</span><span>${esc((x.t||"").slice(11,19))}</span></div><div class="t">${esc(x.text||"")}</div></div>`;
+  }).join(""); $("think").scrollTop=$("think").scrollHeight; $("thinkN").textContent=m.length; }
+}
+async function pollClaude(){
+  const d=await jget("/api/claude-activity"); if(!d) return;
+  $("claudeSt").textContent=(d.status||"").split("·")[0].replace("Claude terminal:","").trim();
+  const a=(d.activity||[]).slice(-12);
+  if(a.length){ $("claude").innerHTML=a.map(x=>{
+    const ok=x.ok===true,bad=x.ok===false; const cls="claude "+(ok?"ok":(bad?"bad":""));
+    return `<div class="row ${cls}"><div class="m"><span class="k">${esc(x.kind||"round")}</span><span>${ok?"✅":(bad?"⛔":"·")}</span></div><div class="t">${esc((x.note||"").slice(0,140))}</div></div>`;
+  }).join(""); $("claude").scrollTop=$("claude").scrollHeight; }
+}
+async function pollBrain(){
+  const d=await jget("/api/brain-status"); if(!d) return;
+  $("brainIcon").textContent=d.last_icon||"·"; $("brainName").textContent=d.last_brain||"—";
+  $("sys").innerHTML=`<div class="stat">
+    <div class="box"><div class="v">${d.gemini_wins||0}</div><div class="l">☁️ cloud wins</div></div>
+    <div class="box"><div class="v">${d.ollama_wins||0}</div><div class="l">💻 local wins</div></div>
+    <div class="box"><div class="v">${d.cache_hits||0}</div><div class="l">⚡ cache</div></div>
+  </div><div class="row"><div class="t">${esc(d.pool||"")}</div></div>`;
+}
+async function pollSkills(){
+  const d=await jget("/api/skills"); if(!d) return;
+  $("skN").textContent=(d.counts&&d.counts.learned)||0;
+  $("repoN").textContent=(d.counts&&d.counts.integrated)||0;
+  const learned=(d.learned||[]).slice(0,40).map(s=>`<span class="chip" data-t="skill" data-id="${esc(s.name)}"><b>${esc(s.name)}</b></span>`).join("");
+  const repos=(d.integrated||[]).map(r=>`<span class="chip" data-t="repo" data-id="${esc(r)}" style="border-color:#33285a">📦 ${esc(r)}</span>`).join("");
+  $("skills").innerHTML=`<div class="row"><div class="m"><span class="k">learned skills</span></div><div class="t">${learned||"—"}</div></div>
+    <div class="row claude"><div class="m"><span class="k">integrated repos</span></div><div class="t">${repos||"—"}</div></div>`;
+}
+async function pollFails(){
+  const d=await jget("/failures-data"); if(!d) return;
+  const c=d.counts||{}; $("failN").textContent=c.open||0;
+  const items=(d.items||[]).filter(i=>String(i.status||"").includes("OPEN")).slice(0,8);
+  const stat=`<div class="stat">
+    <div class="box"><div class="v">${c.open||0}</div><div class="l">open</div></div>
+    <div class="box"><div class="v">${c.fixed||0}</div><div class="l">fixed</div></div>
+    <div class="box"><div class="v">${c.total||0}</div><div class="l">total</div></div></div>`;
+  const rows=items.length?items.map(i=>`<div class="row bad clk" data-t="failure" data-id="${esc((i.what||'').slice(0,40))}"><div class="t">${esc((i.what||"").slice(0,110))}</div></div>`).join("")
+    :`<div class="row ok"><div class="t">✅ لا فشل مفتوح / No open failures.</div></div>`;
+  $("fails").innerHTML=stat+rows;
+}
+
+async function pollMega(){
+  const d=await jget("/api/megarepo"); if(!d) return;
+  $("megaN").textContent=d.unified_count||0;
+}
+function loop(){ pollAnswer();pollThink();pollClaude();pollBrain();pollSkills();pollFails();pollMega(); }
+loop(); setInterval(loop,2500);
+
+// ── detail modal: click any skill / repo / failure → info + usage report ──
+async function openDetail(typ,id){
+  $("modalTitle").textContent="⏳ …";
+  $("modalBody").innerHTML="";
+  $("modal").classList.add("show");
+  try{
+    const d=await jget(`/api/detail?type=${encodeURIComponent(typ)}&id=${encodeURIComponent(id)}`);
+    $("modalTitle").textContent=(typ==="skill"?"🧩 ":typ==="repo"?"📦 ":"🧾 ")+(d.title||id);
+    const f=d.fields||{};
+    $("modalBody").innerHTML=Object.keys(f).map(k=>
+      `<div class="fld"><div class="k">${esc(k)}</div><div class="v">${esc(String(f[k]||"—"))}</div></div>`).join("")
+      || `<div class="fld"><div class="v">لا تفاصيل / no details</div></div>`;
+  }catch(e){ $("modalBody").innerHTML=`<div class="fld"><div class="v">تعذّر الجلب</div></div>`; }
+}
+document.body.addEventListener("click",e=>{
+  const el=e.target.closest("[data-t][data-id]");
+  if(el){ openDetail(el.dataset.t, el.dataset.id); }
+});
+$("modalX").onclick=()=>$("modal").classList.remove("show");
+$("modal").addEventListener("click",e=>{ if(e.target.id==="modal") $("modal").classList.remove("show"); });
+document.addEventListener("keydown",e=>{ if(e.key==="Escape") $("modal").classList.remove("show"); });
+
+// chat → /api/command (answer appears on /answer fullscreen + here)
+async function send(){
+  const v=$("chatIn").value.trim(); if(!v) return;
+  $("chatIn").value="";
+  try{ await fetch("/api/command",{method:"POST",...HJ,body:JSON.stringify({text:v})}); }catch(e){}
+}
+$("chatSend").onclick=send;
+$("chatIn").addEventListener("keydown",e=>{ if(e.key==="Enter") send(); });
+
+// ── navigation + real actions ────────────────────────────────────────────
+const inApp=/QtWebEngine/i.test(navigator.userAgent);
+const goto=p=>{ if(inApp) location.href=p; else window.open(p,"_blank"); };
+
+// Back: in-app go to /dash (no browser history); in browser use history.
+$("backBtn").onclick=()=>{ if(inApp) location.href="/dash";
+  else if(history.length>1) history.back(); else location.href="/dash"; };
+
+// Screen tiles — every JARVIS screen, one click each (Arabic + icon)
+const SCREENS=[
+  ["💬 الدردشة","/dash"],["🖥️ الطرفيات","/terminals"],["🧠 التفكير","/live"],
+  ["📺 الجواب","/answer"],["🔮 الوجه","/core"],["🕸️ الدماغ","/brain"],
+  ["📡 الرادار","/radar"],["🗄️ الخزنة","/vault"],["🌐 الشبكة","/network"],
+  ["📊 الرسم","/graph"],["🔗 المشاركة","/share"]
+];
+$("screensNav").innerHTML=SCREENS.map(([l,p])=>`<a data-p="${p}">${l}</a>`).join("");
+$("screensNav").querySelectorAll("a").forEach(a=>a.onclick=()=>goto(a.dataset.p));
+
+function toast(msg){ const t=$("toast"); t.textContent=msg; t.classList.add("show");
+  clearTimeout(window.__tt); window.__tt=setTimeout(()=>t.classList.remove("show"),2600); }
+
+// Theme toggle (persists) — futuristic light/dark
+(function(){ try{ const s=localStorage.getItem("jvHubTheme"); if(s) document.documentElement.setAttribute("data-theme",s);}catch(_){}})();
+function toggleTheme(){ const r=document.documentElement;
+  const cur=r.getAttribute("data-theme")|| (matchMedia("(prefers-color-scheme:dark)").matches?"dark":"light");
+  const nx=cur==="dark"?"light":"dark"; r.setAttribute("data-theme",nx);
+  try{ localStorage.setItem("jvHubTheme",nx);}catch(_){}; toast("المظهر: "+(nx==="dark"?"غامق":"فاتح")); }
+
+async function diagnose(btn){
+  btn.classList.add("busy"); toast("Claude يشخّص النظام… (قراءة فقط)");
+  try{
+    const r=await fetch("/api/claude-report",{method:"POST",...HJ,body:"{}"});
+    const d=await r.json();
+    toast(d.ok?"بدأ التشخيص — النتيجة تظهر في لوحة JARVIS⇄Claude":(d.error||"الأداة غير مربوطة بعد"));
+  }catch(e){ toast("تعذّر التشخيص — شغّله من الطرفية"); }
+  setTimeout(()=>btn.classList.remove("busy"),4000);
+}
+
+// Toolbar action dispatch
+document.querySelector(".tb-actions").addEventListener("click",e=>{
+  const b=e.target.closest(".tb"); if(!b) return;
+  const act=b.dataset.act;
+  if(act==="refresh"){ loop(); toast("تم التحديث"); }
+  else if(act==="fullscreen"){ try{ const d=document; d.fullscreenElement?d.exitFullscreen():d.documentElement.requestFullscreen(); }catch(_){}}
+  else if(act==="theme"){ toggleTheme(); }
+  else if(act==="copy"){ const t=$("answer").textContent||""; navigator.clipboard&&navigator.clipboard.writeText(t); toast("نُسخ آخر جواب"); }
+  else if(act==="diagnose"){ diagnose(b); }
+});
+</script>
+</body>
+</html>

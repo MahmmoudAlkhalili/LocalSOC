@@ -1,0 +1,1020 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>محرقي · الرادار المكاني</title>
+<style>
+  :root{ --cyan:#31e6ff; --amber:#ffb454; --green:#42ffa1; --panel:rgba(6,16,22,.72);
+         --edge:rgba(49,230,255,.30); --txt:#dff4fa; }
+  *{box-sizing:border-box;-webkit-user-select:none;user-select:none}
+  html,body{margin:0;height:100%;background:#03080b;color:var(--txt);overflow:hidden;
+    font-family:-apple-system,"SF Pro Display","Segoe UI",Tahoma,sans-serif}
+  #gl{position:fixed;inset:0;display:block}
+  /* soft vignette (fake bloom framing) */
+  #vig{position:fixed;inset:0;pointer-events:none;z-index:2;
+    background:radial-gradient(120% 90% at 50% 42%,transparent 55%,rgba(0,0,0,.55) 100%)}
+  .hud{position:fixed;z-index:5;pointer-events:none}
+  #top{top:0;left:0;right:0;padding:16px 24px;display:flex;align-items:center;gap:14px;
+    background:linear-gradient(#03080bcc,#03080b00)}
+  .brand{font-size:26px;font-weight:800;color:var(--cyan);text-shadow:0 0 24px rgba(49,230,255,.55)}
+  .brand small{display:block;font-size:11px;font-weight:600;letter-spacing:4px;color:#7fbecb}
+  .pill{font-size:13px;font-weight:600;padding:5px 12px;border-radius:20px;border:1px solid var(--edge);
+    background:rgba(49,230,255,.05)}
+  .pill.real{color:var(--green);border-color:rgba(66,255,161,.45)}
+  .pill.sim{color:var(--amber);border-color:rgba(255,180,84,.45)}
+  #modes{top:70px;left:50%;transform:translateX(-50%);display:flex;gap:8px;pointer-events:auto;
+    flex-wrap:wrap;justify-content:center;max-width:96vw}
+  .mbtn{font-size:15px;font-weight:700;padding:9px 16px;border-radius:11px;cursor:pointer;color:#a9e2ee;
+    background:var(--panel);border:1px solid var(--edge);backdrop-filter:blur(8px)}
+  .mbtn.on{color:#03080b;background:var(--cyan);border-color:var(--cyan);box-shadow:0 0 22px rgba(49,230,255,.55)}
+  #metrics{right:20px;top:118px;width:280px;padding:18px;border-radius:16px;background:var(--panel);
+    border:1px solid var(--edge);backdrop-filter:blur(10px);pointer-events:auto}
+  #metrics h3{margin:0 0 12px;font-size:13px;letter-spacing:2px;color:var(--cyan);font-weight:800}
+  .row{display:flex;justify-content:space-between;align-items:center;padding:7px 0;
+    border-bottom:1px dashed rgba(49,230,255,.14);font-size:15px}
+  .row b{color:#fff;font-weight:800;font-size:16px}
+  .badge{font-size:11px;color:var(--amber);margin-top:3px;line-height:1.4}
+  .badge.real{color:var(--green)}
+  .roles{display:flex;flex-wrap:wrap;gap:5px;margin-top:9px}
+  .roles .rp{font-size:11px;padding:3px 8px;border-radius:12px;background:rgba(66,255,161,.12);
+    border:1px solid rgba(66,255,161,.3);color:#bff5da;white-space:nowrap}
+  .roles .rp b{color:#fff;font-size:11px;margin-inline-start:4px}
+  .mini-sim{font-size:10px;font-weight:800;color:var(--amber);border:1px solid var(--amber);
+    border-radius:8px;padding:1px 6px;margin-inline-start:8px;letter-spacing:1px}
+  .mini-sim.real{color:var(--green);border-color:var(--green)}
+  .prow{display:flex;justify-content:space-between;gap:8px;font-size:12px;padding:5px 8px;
+    border-radius:8px;background:rgba(49,230,255,.07);margin:4px 0}
+  .prow .pn{color:var(--cyan);font-weight:800}
+  .prow .ps{color:#bcdfe8}
+  .onl{color:var(--green);font-weight:800}.off{color:#7d94a0}
+  .big{font-size:40px;font-weight:800;color:var(--cyan);text-shadow:0 0 20px rgba(49,230,255,.45);line-height:1}
+  #legend{left:20px;bottom:20px;max-width:400px;padding:16px 18px;border-radius:16px;background:var(--panel);
+    border:1px solid var(--edge);backdrop-filter:blur(10px);font-size:14px;line-height:1.6}
+  #legend b{color:var(--cyan)}
+  .dot{display:inline-block;width:11px;height:11px;border-radius:50%;margin-inline-end:8px;vertical-align:middle}
+  #note{color:var(--amber);font-size:12.5px;margin-top:10px;line-height:1.5}
+  #hint{left:50%;bottom:18px;transform:translateX(-50%);font-size:13px;color:#84c1cf}
+  /* 1D overlay */
+  #osc{position:fixed;inset:0;z-index:4;display:none}
+  /* confirm gate */
+  #confirm{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;
+    background:radial-gradient(circle at 50% 40%,#06131a,#03080b)}
+  #confirm .card{max-width:560px;padding:36px 40px;border-radius:22px;text-align:center;background:var(--panel);
+    border:1px solid var(--edge);box-shadow:0 0 80px rgba(49,230,255,.18)}
+  #confirm h2{color:var(--cyan);margin:0 0 8px;font-size:30px;text-shadow:0 0 30px rgba(49,230,255,.5)}
+  #confirm p{font-size:19px;line-height:1.8;margin:16px 0 28px}
+  .btns{display:flex;gap:14px;justify-content:center}
+  .cbtn{font-size:19px;font-weight:800;padding:14px 36px;border-radius:13px;cursor:pointer;border:none}
+  .yes{background:var(--cyan);color:#03080b;box-shadow:0 0 26px rgba(49,230,255,.55)}
+  .no{background:transparent;color:#a9e2ee;border:1px solid var(--edge)}
+  /* ── password lock (RuView-style) ── */
+  #lock{position:fixed;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;
+    background:radial-gradient(circle at 50% 38%,#04140f 0%,#020806 70%);overflow:hidden}
+  #lock canvas{position:absolute;inset:0;z-index:0;opacity:.7}
+  #lock .lockcard{position:relative;z-index:2;width:min(420px,92vw);padding:38px 34px 30px;border-radius:22px;
+    text-align:center;background:rgba(4,20,15,.82);border:1px solid rgba(66,255,161,.4);
+    box-shadow:0 0 90px rgba(66,255,161,.22),inset 0 0 40px rgba(66,255,161,.05);backdrop-filter:blur(14px)}
+  #lock .lk-brand{font-size:30px;font-weight:800;color:var(--green);text-shadow:0 0 30px rgba(66,255,161,.6)}
+  #lock .lk-brand small{display:block;font-size:11px;letter-spacing:5px;color:#7fe0b8;margin-top:4px;font-weight:600}
+  #lock .lk-sub{font-size:14px;color:#a7e9cf;margin:14px 0 20px;line-height:1.7}
+  #lk-dots{display:flex;gap:12px;justify-content:center;margin:6px 0 20px;direction:ltr}
+  #lk-dots .d{width:16px;height:16px;border-radius:50%;border:2px solid rgba(66,255,161,.5);transition:.15s}
+  #lk-dots .d.on{background:var(--green);box-shadow:0 0 14px var(--green);border-color:var(--green)}
+  #lk-dots .d.err{border-color:#ff5a6a;background:#ff5a6a;box-shadow:0 0 14px #ff5a6a}
+  .keypad{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;direction:ltr}
+  .keypad button{font-size:24px;font-weight:800;padding:16px 0;border-radius:14px;cursor:pointer;color:#dffff0;
+    background:rgba(66,255,161,.08);border:1px solid rgba(66,255,161,.28);transition:.12s}
+  .keypad button:active{background:var(--green);color:#03080b;transform:scale(.96)}
+  .keypad .wide{grid-column:span 1}
+  #lk-msg{min-height:20px;font-size:13px;color:#ff8a97;margin-top:16px;font-weight:600}
+  /* device panel */
+  #dev{position:fixed;top:0;bottom:0;right:0;width:0;z-index:15;overflow:hidden;background:var(--panel);
+    border-inline-start:1px solid var(--edge);backdrop-filter:blur(16px);transition:width .2s ease}
+  #dev.open{width:min(440px,94vw)}
+  #dev .inner{width:min(440px,94vw);padding:22px;height:100%;overflow:auto}
+  #dev h2{color:var(--cyan);font-size:22px;margin:0 0 3px}
+  #dev .sub{font-size:13px;color:#93c9d6;margin-bottom:16px;word-break:break-all}
+  .tabs{display:flex;gap:6px;margin-bottom:16px;flex-wrap:wrap}
+  .tab{font-size:14px;font-weight:700;padding:8px 13px;border-radius:9px;cursor:pointer;
+    background:rgba(49,230,255,.06);border:1px solid var(--edge);color:#a9e2ee}
+  .tab.on{background:var(--cyan);color:#03080b}
+  .tabc{font-size:14.5px;line-height:1.7}
+  .warn{color:var(--amber)}
+  .x{position:absolute;top:14px;left:16px;font-size:26px;cursor:pointer;color:#a9e2ee;z-index:2}
+  button.act{margin-top:12px;font-size:14px;font-weight:700;padding:10px 16px;border-radius:9px;
+    background:var(--cyan);color:#03080b;border:none;cursor:pointer}
+  input.ti{width:100%;margin-top:10px;padding:10px;border-radius:9px;background:#04121a;
+    border:1px solid var(--edge);color:#fff;font-size:14px;direction:ltr}
+  code{background:rgba(49,230,255,.08);padding:1px 6px;border-radius:5px;font-size:13px}
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<canvas id="osc"></canvas>
+<div id="vig"></div>
+
+<div class="hud" id="top">
+  <div class="brand">محرقي<small>MUHARRAQI · SPATIAL RADAR</small></div>
+  <span class="pill" id="p-sub">…</span>
+  <span class="pill" id="p-dev">0 devices</span>
+  <span class="pill real" id="p-gw">gateway —</span>
+  <span class="pill real" id="p-online">0 online</span>
+  <span class="pill real" id="p-disc">discovery: real</span>
+  <span class="pill sim" id="p-csi">sensing: simulated</span>
+</div>
+
+<div class="hud" id="modes">
+  <div class="mbtn" data-m="1">1D · إشارة</div>
+  <div class="mbtn" data-m="2">2D · خريطة</div>
+  <div class="mbtn on" data-m="3">3D · فراغ</div>
+  <div class="mbtn" data-m="4">4D · مسار</div>
+  <div class="mbtn" data-m="180">180° · مسح</div>
+  <div class="mbtn" data-m="360">360° · دوران</div>
+</div>
+
+<div class="hud" id="metrics">
+  <h3 style="color:var(--green)">الشبكة · REAL NETWORK</h3>
+  <div class="row"><span>الأجهزة Devices</span><b id="m-dev">0</b></div>
+  <div class="row"><span>متصل Online</span><b id="m-online">0</b></div>
+  <div class="row"><span>البوابة Gateway</span><b id="m-gw" style="font-size:12px">—</b></div>
+  <div class="row"><span>الشبكة Subnet</span><b id="m-subnet" style="font-size:11px">—</b></div>
+  <div class="row"><span>زمن المسح Scan</span><b id="m-scan" style="font-size:12px">—</b></div>
+  <div class="row"><span>الحضور Presence <span id="pres-tag" class="mini-sim real">REAL</span></span><b id="m-presence">—</b></div>
+  <div class="badge real" id="b-presence" style="margin-top:2px"></div>
+  <div id="m-roles" class="roles"></div>
+  <h3 style="margin-top:16px">الاستشعار · SENSING <span id="sense-tag" class="mini-sim">SIM</span></h3>
+  <div class="row"><span>الإشغال Occupancy</span><b id="m-occ">0</b></div>
+  <div class="row"><span>التنفّس Breathing</span><b id="m-bpm">— bpm</b></div>
+  <div class="badge" id="b-breath">—</div>
+  <div class="row"><span>الحركة Motion</span><b id="m-mot">—</b></div>
+  <div class="badge" id="b-motion">—</div>
+  <div class="row"><span>الغرفة Room (m)</span><b id="m-room">—</b></div>
+  <div style="text-align:center;margin-top:14px">
+    <div class="big" id="m-csi">SIM</div>
+    <div style="font-size:12px;color:#93c9d6;margin-top:2px">CSI SENSING</div>
+  </div>
+</div>
+
+<div class="hud" id="legend">
+  <div><span class="dot" style="background:var(--green)"></span><b>Real</b> — أجهزة شبكتك + قياس RSSI الحقيقي</div>
+  <div><span class="dot" style="background:var(--amber)"></span><b>Simulated</b> — الجسم والغرفة (شكل مولّد، ليس استشعارًا)</div>
+  <div id="note"></div>
+</div>
+
+<div class="hud" id="hint">اسحب للتدوير · عجلة للتقريب · انقر جهازًا للتحكم &nbsp;·&nbsp; drag to orbit · click a device</div>
+
+<div id="lock">
+  <canvas id="lk-grid"></canvas>
+  <div class="lockcard">
+    <div class="lk-brand">محرقي<small>MUHARRAQI · SECURE RADAR</small></div>
+    <div class="lk-sub">أدخل رمز الدخول لفتح الرادار المكاني<br>Enter access code to open the spatial radar</div>
+    <div id="lk-dots"><span class="d"></span><span class="d"></span><span class="d"></span><span class="d"></span><span class="d"></span><span class="d"></span></div>
+    <div class="keypad">
+      <button onclick="lkKey('1')">1</button><button onclick="lkKey('2')">2</button><button onclick="lkKey('3')">3</button>
+      <button onclick="lkKey('4')">4</button><button onclick="lkKey('5')">5</button><button onclick="lkKey('6')">6</button>
+      <button onclick="lkKey('7')">7</button><button onclick="lkKey('8')">8</button><button onclick="lkKey('9')">9</button>
+      <button class="wide" onclick="lkDel()">⌫</button><button onclick="lkKey('0')">0</button><button class="wide" onclick="lkEnter()">↵</button>
+    </div>
+    <div id="lk-msg"></div>
+  </div>
+</div>
+
+<div id="confirm" style="display:none">
+  <div class="card">
+    <h2>محرقي</h2>
+    <p id="confirm-txt">سيدي، هل تؤكد لي إظهار الرادار المكاني ثلاثي الأبعاد وخريطة الغرفة ونقل البيانات بين الأجهزة؟</p>
+    <div class="btns">
+      <button class="cbtn yes" onclick="confirmRadar(true)">نعم · أؤكد</button>
+      <button class="cbtn no" onclick="confirmRadar(false)">لا</button>
+    </div>
+  </div>
+</div>
+
+<div id="dev"><div class="x" onclick="closeDev()">✕</div><div class="inner" id="dev-inner"></div></div>
+
+<script src="/static/vendor/three.min.js"></script>
+<script>
+/* three.js fallback chain — the primary path 404s when the running server
+   predates the generic /static route (stale process) or the page was opened
+   via file://. Try the path relative to THIS html (works under file:// and any
+   mount), then a CDN as the online last resort. document.write is synchronous
+   during parse, so window.THREE is settled before boot() runs. */
+if(!window.THREE){ document.write('<script src="vendor/three.min.js"><\/script>'); }
+</script>
+<script>
+if(!window.THREE){ document.write('<script src="https://unpkg.com/three@0.152.2/build/three.min.js"><\/script>'); }
+</script>
+<script>
+"use strict";
+const params = new URLSearchParams(location.search);
+let DATA=null, MODE='3', NO3D=false;
+
+/* ---------- confirm gate (Stage 4) ---------- */
+async function confirmRadar(yes){
+  try{ await fetch('/api/radar-confirm',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({reply: yes?'نعم':'لا'})}); }catch(e){}
+  if(yes){ document.getElementById('confirm').style.display='none'; boot(); }
+  else location.href='/dash';
+}
+
+/* ================= THREE scene ================= */
+let renderer,scene,camera,room={length_m:4.2,width_m:3.6,height_m:2.7};
+let bodyPoints,bodyGeo,bodyBoneA=[],bodyBoneB=[],bodyT=[],bodyOff=[],N_BODY=4200,bodyBadge;
+let curKP=null,tgtKP=null,heatMesh,heatCanvas,heatTex,deviceGroup,trajLine,sweep,glowSprite,nodeGroup;
+let wallGroup,furnGroup;
+// ── point-cloud body: GPU morph engine (breathing + per-mode scale + sweep-glow) ──
+// Ahmed's spec: near-natural 1:1m size in spatial modes (3D/4D/180/360), amplified
+// / non-natural in signal modes (1D huge Y wave, 2D flattened floor spread). Driven
+// entirely on the GPU: a wireframe humanoid MESH (buildHumanGeo) animates at 60fps
+// with breathing, sway and a rising scan band; the shader morphs size/shape per mode.
+let bodyU=null, bodyScale=1.0, bodyScaleTgt=1.0, camRTgt=7.2, camPhiTgt=1.15;
+// Shared morph body used by BOTH the wireframe vertex and point-eye shaders.
+const MORPH_BODY=`
+    vec3 p = position;
+    p.z += sin(uTime*1.6)*0.012 * smoothstep(0.35,0.72,aY);  // chest breathing (front)
+    p.x += sin(uTime*0.7)*0.02 * aY;                         // weight-shift sway
+    p.y += sin(uTime*1.6)*0.006;                             // vertical bob
+    vec3 rel = p - uCenter;
+    if(uMode==1){ rel.x*=0.18; rel.z*=0.18; rel.y*=2.6*uScale; }   // 1D: huge signal wave
+    else if(uMode==2){ rel.xz*=uScale; rel.y=0.0; }               // 2D: flatten to floor
+    else { rel*=uScale; }                                        // spatial: 1:1 metres
+    vec3 fp = uCenter + rel;
+    if(uMode==2){ fp.y = uFloorY + 0.04; }
+    vec4 mv = modelViewMatrix * vec4(fp,1.0);
+    gl_Position = projectionMatrix * mv;
+`;
+// WIREFRAME MESH body — the grid-wrapped human look (like the reference photos).
+const BODY_VERT=`
+  uniform float uTime; uniform float uScale; uniform int uMode;
+  uniform vec3 uCenter; uniform float uFloorY;
+  uniform float uSweep; uniform float uSweepOn; uniform float uScan;
+  attribute float aY;                                        // 0=feet .. 1=head
+  varying float vSweep; varying float vFade; varying float vScan;
+  void main(){
+    `+MORPH_BODY+`
+    float ang = atan(rel.x, rel.z);                          // radar-sweep glow (180 mode)
+    float d = abs(ang - uSweep); d = min(d, 6.2831853 - d);
+    vSweep = uSweepOn * smoothstep(0.35, 0.0, d);
+    vScan = smoothstep(0.06, 0.0, abs(aY - uScan));          // scan band rising up body
+    vFade = clamp(3.5 / -mv.z, 0.25, 1.0);
+  }`;
+const BODY_FRAG=`
+  uniform vec3 uColor; uniform float uTime;
+  varying float vSweep; varying float vFade; varying float vScan;
+  void main(){
+    vec3 col = uColor + vec3(vSweep*0.9) + vec3(0.55,0.85,1.0)*vScan*1.1;  // sweep + scan glow
+    float shimmer = 0.80 + 0.20*sin(uTime*2.4 + gl_FragCoord.y*0.04);
+    float a = (0.55 + vScan*0.45) * vFade * shimmer;         // glowing wireframe lines
+    gl_FragColor = vec4(col, a);
+  }`;
+// bright glowing eyes (points) — same morph so they track the head
+const EYE_VERT=`
+  uniform float uTime; uniform float uScale; uniform int uMode;
+  uniform vec3 uCenter; uniform float uFloorY;
+  uniform float uSweep; uniform float uSweepOn; uniform float uScan;
+  attribute float aY;
+  varying float vSweep; varying float vFade; varying float vScan;
+  void main(){
+    `+MORPH_BODY+`
+    gl_PointSize = 6.0 * (3.0 / -mv.z);
+    vSweep=0.0; vScan=0.0; vFade=1.0;
+  }`;
+const EYE_FRAG=`
+  uniform vec3 uColor; uniform float uTime;
+  varying float vSweep; varying float vFade; varying float vScan;
+  void main(){
+    float dc=length(gl_PointCoord-vec2(0.5)); if(dc>0.5) discard;
+    float g=0.7+0.3*sin(uTime*4.0);
+    gl_FragColor=vec4(vec3(0.8,0.95,1.0)*g,(1.0-dc*2.0));
+  }`;
+
+// ── wireframe humanoid MESH builder (lofted tubes + UV-sphere head + face) ──
+// Produces an INDEXED triangle mesh; rendered with wireframe:true so it reads as
+// a grid wrapping the anatomy — head/face, neck, shoulders, torso, arms, hands,
+// legs, feet — matching Ahmed's reference. aY (0 feet..1 head) drives the scan band.
+const BODY_H=1.75;
+function _loft(path, radii, segs, pos, idx, ay){
+  const rings=[];
+  for(let k=0;k<path.length;k++){
+    const a=path[Math.max(0,k-1)], b=path[Math.min(path.length-1,k+1)];
+    let tx=b[0]-a[0], ty=b[1]-a[1], tz=b[2]-a[2];
+    const tl=Math.hypot(tx,ty,tz)||1; tx/=tl;ty/=tl;tz/=tl;
+    let upx=0,upy=1,upz=0; if(Math.abs(ty)>0.9){ upx=1;upy=0;upz=0; }
+    let ux=ty*upz-tz*upy, uy=tz*upx-tx*upz, uz=tx*upy-ty*upx;
+    const ul=Math.hypot(ux,uy,uz)||1; ux/=ul;uy/=ul;uz/=ul;
+    const vx=ty*uz-tz*uy, vy=tz*ux-tx*uz, vz=tx*uy-ty*ux;
+    const rx=radii[k][0], rz=radii[k][1], ringStart=pos.length/3;
+    for(let i=0;i<segs;i++){ const an=i/segs*Math.PI*2, cu=Math.cos(an)*rx, cv=Math.sin(an)*rz;
+      const x=path[k][0]+ux*cu+vx*cv, y=path[k][1]+uy*cu+vy*cv, z=path[k][2]+uz*cu+vz*cv;
+      pos.push(x,y,z); ay.push(Math.min(1,Math.max(0,y/BODY_H))); }
+    rings.push(ringStart);
+  }
+  for(let k=0;k<rings.length-1;k++){ const r0=rings[k], r1=rings[k+1];
+    for(let i=0;i<segs;i++){ const j=(i+1)%segs;
+      idx.push(r0+i,r0+j,r1+i); idx.push(r0+j,r1+j,r1+i); } }
+}
+function _sphere(cx,cy,cz,rx,ry,rz,rows,segs,pos,idx,ay){
+  const start=pos.length/3;
+  for(let r=0;r<=rows;r++){ const phi=r/rows*Math.PI;
+    for(let i=0;i<=segs;i++){ const th=i/segs*Math.PI*2;
+      let x=cx+rx*Math.sin(phi)*Math.cos(th), y=cy+ry*Math.cos(phi), z=cz+rz*Math.sin(phi)*Math.sin(th);
+      if(z>cz && phi>0.9 && phi<1.5 && Math.abs(th-Math.PI/2)<0.4) z+=0.03;  // nose nudge (front)
+      pos.push(x,y,z); ay.push(Math.min(1,Math.max(0,y/BODY_H))); } }
+  for(let r=0;r<rows;r++){ for(let i=0;i<segs;i++){
+    const a=start+r*(segs+1)+i, b=a+1, c=a+(segs+1), d=c+1; idx.push(a,b,c); idx.push(b,d,c); } }
+}
+function buildHumanGeo(){
+  const pos=[], idx=[], ay=[];
+  // torso (pelvis → shoulders), tapered
+  _loft([[0,0.86,0],[0,0.98,0],[0,1.10,0],[0,1.22,0],[0,1.34,0],[0,1.44,0]],
+        [[0.16,0.11],[0.15,0.10],[0.16,0.10],[0.19,0.11],[0.20,0.11],[0.11,0.09]], 14, pos, idx, ay);
+  _loft([[0,1.44,0],[0,1.52,0]], [[0.055,0.05],[0.05,0.045]], 10, pos, idx, ay);   // neck
+  _sphere(0,1.63,0, 0.11,0.135,0.115, 14, 16, pos, idx, ay);                        // head + nose
+  // arms (out and down), tapered
+  _loft([[-0.18,1.40,0],[-0.26,1.24,0.01],[-0.31,1.06,0.02],[-0.35,0.90,0.03],[-0.38,0.78,0.03]],
+        [[0.06,0.06],[0.05,0.05],[0.045,0.045],[0.038,0.038],[0.032,0.032]], 9, pos, idx, ay);
+  _loft([[0.18,1.40,0],[0.26,1.24,0.01],[0.31,1.06,0.02],[0.35,0.90,0.03],[0.38,0.78,0.03]],
+        [[0.06,0.06],[0.05,0.05],[0.045,0.045],[0.038,0.038],[0.032,0.032]], 9, pos, idx, ay);
+  _sphere(-0.39,0.73,0.03, 0.05,0.075,0.03, 6, 8, pos, idx, ay);   // L hand
+  _sphere( 0.39,0.73,0.03, 0.05,0.075,0.03, 6, 8, pos, idx, ay);   // R hand
+  // legs, tapered
+  _loft([[-0.09,0.90,0],[-0.10,0.70,0],[-0.11,0.50,0],[-0.115,0.28,0],[-0.12,0.08,0]],
+        [[0.095,0.095],[0.08,0.08],[0.06,0.06],[0.052,0.052],[0.05,0.05]], 10, pos, idx, ay);
+  _loft([[0.09,0.90,0],[0.10,0.70,0],[0.11,0.50,0],[0.115,0.28,0],[0.12,0.08,0]],
+        [[0.095,0.095],[0.08,0.08],[0.06,0.06],[0.052,0.052],[0.05,0.05]], 10, pos, idx, ay);
+  _loft([[-0.12,0.05,0.0],[-0.12,0.035,0.09],[-0.12,0.02,0.16]], [[0.05,0.05],[0.05,0.06],[0.035,0.05]], 8, pos, idx, ay); // L foot
+  _loft([[0.12,0.05,0.0],[0.12,0.035,0.09],[0.12,0.02,0.16]], [[0.05,0.05],[0.05,0.06],[0.035,0.05]], 8, pos, idx, ay);    // R foot
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(pos),3));
+  g.setAttribute('aY',new THREE.BufferAttribute(new Float32Array(ay),1));
+  g.setIndex(idx);
+  return {geo:g, verts:pos.length/3};
+}
+const KP_NAMES=["nose","left_eye","right_eye","left_ear","right_ear","left_shoulder","right_shoulder",
+ "left_elbow","right_elbow","left_wrist","right_wrist","left_hip","right_hip","left_knee","right_knee",
+ "left_ankle","right_ankle"];
+const NAME2I={}; KP_NAMES.forEach((n,i)=>NAME2I[n]=i);
+const BONES=[[5,7],[7,9],[6,8],[8,10],[5,6],[5,11],[6,12],[11,12],[11,13],[13,15],[12,14],[14,16],[0,5],[0,6],
+ [0,1],[0,2],[1,3],[2,4]];
+// spherical camera (custom orbit — no OrbitControls dependency)
+let camR=7.2, camTheta=-0.7, camPhi=1.15, autoRot=false, sweepMode=false;
+
+// room(x,y,z) -> three(x, z(up), y)
+function W2(x,y,z){ return new THREE.Vector3(x-room.length_m/2, z, y-room.width_m/2); }
+
+function initThree(){
+  const cv=document.getElementById('gl');
+  renderer=new THREE.WebGLRenderer({canvas:cv,antialias:true,alpha:true});
+  renderer.setPixelRatio(Math.min(devicePixelRatio||1,2));
+  renderer.setSize(innerWidth,innerHeight);
+  scene=new THREE.Scene();
+  scene.fog=new THREE.FogExp2(0x050a0e,0.020);
+  camera=new THREE.PerspectiveCamera(55,innerWidth/innerHeight,0.1,200);
+  scene.add(new THREE.HemisphereLight(0x9fc4e0,0x241a10,1.2));   // sky/ground fill
+  scene.add(new THREE.AmbientLight(0xffffff,0.38));               // base fill so the room reads
+  const key=new THREE.DirectionalLight(0xfff2e0,0.85); key.position.set(2.5,5,3); scene.add(key);
+  const k=new THREE.PointLight(0x9fd0ff,0.55,60); k.position.set(3,4,3); scene.add(k);
+  const f=new THREE.PointLight(0xffb454,0.4,60); f.position.set(-3,3,-2); scene.add(f);
+  buildRoom(); buildBody(); buildHeat(); buildDevices(); buildSweep();
+  addEventListener('resize',onResize);
+  cv.addEventListener('pointerdown',onDown); addEventListener('pointerup',onUp);
+  addEventListener('pointermove',onMove);
+  cv.addEventListener('wheel',e=>{camR=Math.max(3,Math.min(16,camR+e.deltaY*0.006));e.preventDefault();},{passive:false});
+  animate();
+}
+function onResize(){ renderer.setSize(innerWidth,innerHeight); camera.aspect=innerWidth/innerHeight;
+  camera.updateProjectionMatrix(); const o=document.getElementById('osc'); o.width=innerWidth;o.height=innerHeight; }
+
+/* ---- REALISTIC furnished interior (representative, procedurally generated) ----
+   HONEST: WiFi cannot photograph a room. This is a generated demo interior — a
+   real-looking office/living room so the scene reads like a real space; device
+   POSITIONS inside it come from real RSSI/RTT. It is NOT a scan of your room. */
+function _canvasTex(draw,w,h){ const c=document.createElement('canvas');c.width=w;c.height=h;
+  draw(c.getContext('2d'),w,h); const t=new THREE.CanvasTexture(c); t.wrapS=t.wrapT=THREE.RepeatWrapping; return t; }
+let _woodTex,_wallTex;
+function woodTex(){ if(_woodTex) return _woodTex; return _woodTex=_canvasTex((x,w,h)=>{
+  x.fillStyle='#3a2a1c'; x.fillRect(0,0,w,h);
+  for(let p=0;p<h;p+=32){ const s=34+((p*37)%22);
+    x.fillStyle='rgb('+(s+26)+','+(s+15)+','+(s-2)+')'; x.fillRect(0,p,w,30);
+    for(let i=0;i<26;i++){ x.strokeStyle='rgba(18,11,5,'+(0.05+((i*13)%9)/90)+')';
+      x.beginPath(); const y=p+((i*97)%30); x.moveTo(0,y);x.lineTo(w,y+(((i*53)%8)-4));x.stroke(); }
+    x.strokeStyle='rgba(10,6,3,0.7)';x.beginPath();x.moveTo(0,p);x.lineTo(w,p);x.stroke(); }
+  },256,256); }
+function wallTex(){ if(_wallTex) return _wallTex; return _wallTex=_canvasTex((x,w,h)=>{
+  const g=x.createLinearGradient(0,0,0,h); g.addColorStop(0,'#243139');g.addColorStop(1,'#141d24');
+  x.fillStyle=g;x.fillRect(0,0,w,h);
+  for(let i=0;i<2200;i++){ x.fillStyle='rgba(255,255,255,'+(((i*7)%5)/220)+')'; x.fillRect((i*61)%w,(i*137)%h,1,1); }
+  },256,256); }
+function buildRoom(){
+  if(wallGroup){ scene.remove(wallGroup); disposeGroup(wallGroup); }
+  wallGroup=new THREE.Group();
+  const L=room.length_m,Wd=room.width_m,H=room.height_m;
+  // ── floor (wood) ──
+  const ftex=woodTex(); ftex.repeat.set(L/1.2,Wd/1.2);
+  const floor=new THREE.Mesh(new THREE.PlaneGeometry(L,Wd),
+    new THREE.MeshStandardMaterial({map:ftex,roughness:0.85,metalness:0.05}));
+  floor.rotation.x=-Math.PI/2; floor.position.copy(W2(L/2,Wd/2,0)); wallGroup.add(floor);
+  // ── walls (back + 2 sides solid, front see-through, ceiling) ──
+  const wtex=wallTex();
+  function wall(w,h,pos,roty,op){ const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),
+    new THREE.MeshStandardMaterial({map:wtex,side:THREE.DoubleSide,roughness:0.95,metalness:0,
+      transparent:op<1,opacity:op})); m.position.copy(pos); m.rotation.y=roty||0; wallGroup.add(m); return m; }
+  wall(L,H,W2(L/2,Wd,H/2),0,0.96);         // back
+  wall(Wd,H,W2(0,Wd/2,H/2),Math.PI/2,0.96); // left
+  wall(Wd,H,W2(L,Wd/2,H/2),Math.PI/2,0.96); // right
+  wall(L,H,W2(L/2,0,H/2),0,0.05);          // front (see-in)
+  const ceil=new THREE.Mesh(new THREE.PlaneGeometry(L,Wd),
+    new THREE.MeshStandardMaterial({color:0x1a232b,side:THREE.DoubleSide,roughness:1}));
+  ceil.rotation.x=Math.PI/2; ceil.position.copy(W2(L/2,Wd/2,H)); wallGroup.add(ceil);
+  // skirting
+  const skMat=new THREE.MeshStandardMaterial({color:0x0d141a,roughness:0.9});
+  [[L,0.08,W2(L/2,Wd-0.01,0.04),0],[Wd,0.08,W2(0.01,Wd/2,0.04),Math.PI/2],[Wd,0.08,W2(L-0.01,Wd/2,0.04),Math.PI/2]]
+   .forEach(s=>{ const m=new THREE.Mesh(new THREE.BoxGeometry(s[0],0.08,0.02),skMat); m.position.copy(s[2]); m.rotation.y=s[3]; wallGroup.add(m); });
+  // window (back wall, glowing daylight)
+  const win=new THREE.Mesh(new THREE.PlaneGeometry(1.1,0.9),
+    new THREE.MeshStandardMaterial({color:0x9fd8ff,emissive:0x5f9fd0,emissiveIntensity:0.9,side:THREE.DoubleSide}));
+  win.position.copy(W2(L*0.32,Wd-0.02,1.35)); wallGroup.add(win);
+  const wf=new THREE.Mesh(new THREE.BoxGeometry(1.18,0.98,0.04),new THREE.MeshStandardMaterial({color:0x0a0f13,roughness:0.8}));
+  wf.position.copy(W2(L*0.32,Wd-0.03,1.35)); wallGroup.add(wf);
+  // door (right wall)
+  const door=new THREE.Mesh(new THREE.BoxGeometry(0.05,2.0,0.85),new THREE.MeshStandardMaterial({color:0x2a1c12,roughness:0.7}));
+  door.position.copy(W2(L-0.02,Wd*0.78,1.0)); wallGroup.add(door);
+  // ceiling light panel + warm lamp
+  const cl=new THREE.Mesh(new THREE.PlaneGeometry(0.7,0.5),
+    new THREE.MeshBasicMaterial({color:0xfff2d0,transparent:true,opacity:0.9}));
+  cl.rotation.x=Math.PI/2; cl.position.copy(W2(L/2,Wd/2,H-0.02)); wallGroup.add(cl);
+  const cLight=new THREE.PointLight(0xfff0d8,1.7,24); cLight.position.copy(W2(L/2,Wd/2,H-0.2)); wallGroup.add(cLight);
+  const amb=new THREE.PointLight(0x9fc0e0,0.6,22); amb.position.copy(W2(L*0.3,Wd*0.5,1.6)); wallGroup.add(amb);
+  // faint cyan edge frame (keeps the HUD feel)
+  const eg=new THREE.EdgesGeometry(new THREE.BoxGeometry(L,H,Wd));
+  const edges=new THREE.LineSegments(eg,new THREE.LineBasicMaterial({color:0x31e6ff,transparent:true,opacity:0.28}));
+  edges.position.set(0,H/2,0); wallGroup.add(edges);
+  scene.add(wallGroup);
+  buildFurniture();
+  buildGrid();
+}
+// realistic furniture set (desk+monitor, chair, sofa, table, shelf+books, rug, lamp, plant)
+function buildFurniture(){
+  if(furnGroup){ scene.remove(furnGroup); disposeGroup(furnGroup); }
+  furnGroup=new THREE.Group();
+  const L=room.length_m,Wd=room.width_m;
+  const M=(c,r,m,e,ei)=>new THREE.MeshStandardMaterial({color:c,roughness:r!=null?r:0.75,metalness:m||0,emissive:e||0x000000,emissiveIntensity:ei||0});
+  function box(rx,ry,z0,w,d,h,mat){ const me=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);
+    me.position.copy(W2(rx,ry,z0+h/2)); furnGroup.add(me); return me; }
+  function cyl(rx,ry,z0,r1,r2,h,mat){ const me=new THREE.Mesh(new THREE.CylinderGeometry(r1,r2,h,14),mat);
+    me.position.copy(W2(rx,ry,z0+h/2)); furnGroup.add(me); return me; }
+  const wood=M(0x5a3d22,0.7), woodD=M(0x3a2716,0.7), metal=M(0x8892a0,0.35,0.8),
+        screen=M(0x0a1520,0.4,0.2,0x123044,0.7), fabric=M(0x36506a,0.95), fabric2=M(0x2a3f52,0.95),
+        rugM=M(0x5a2f3a,1), plant=M(0x2f7d3a,0.9), black=M(0x15191e,0.6);
+  // desk against back wall
+  const dx=L*0.5, dy=Wd-0.38;
+  box(dx,dy,0.72,1.3,0.6,0.05,wood);
+  [[-0.6,-0.25],[0.6,-0.25],[-0.6,0.25],[0.6,0.25]].forEach(o=>box(dx+o[0],dy+o[1],0,0.06,0.06,0.72,woodD));
+  box(dx,dy+0.02,0.77,0.58,0.05,0.36,screen);            // monitor
+  cyl(dx,dy+0.02,0.77,0.03,0.05,0.06,metal);             // monitor stand
+  box(dx,dy-0.16,0.77,0.42,0.15,0.02,black);             // keyboard
+  // office chair
+  box(dx,Wd-0.95,0.46,0.5,0.5,0.05,fabric2);
+  box(dx,Wd-1.16,0.51,0.48,0.06,0.5,fabric2);
+  cyl(dx,Wd-0.95,0,0.04,0.04,0.46,metal);
+  // sofa (left wall)
+  const sx=0.55, sy=Wd*0.5;
+  box(sx,sy,0.08,0.8,1.7,0.32,fabric);
+  box(sx-0.34,sy,0.4,0.14,1.7,0.5,fabric);               // back
+  box(sx+0.33,sy-0.82,0.32,0.16,0.16,0.28,fabric);       // arm
+  box(sx+0.33,sy+0.82,0.32,0.16,0.16,0.28,fabric);
+  box(sx+0.05,sy-0.42,0.4,0.6,0.7,0.12,fabric2);         // cushions
+  box(sx+0.05,sy+0.42,0.4,0.6,0.7,0.12,fabric2);
+  // coffee table
+  box(1.45,Wd*0.5,0.0,0.5,0.9,0.36,woodD);
+  box(1.45,Wd*0.5,0.36,0.55,0.95,0.03,wood);
+  // bookshelf (right wall)
+  const bx=L-0.28, by=Wd*0.35;
+  box(bx,by,0,0.28,0.9,1.8,woodD);
+  const bookCols=[0x9a3b3b,0x3b6b9a,0x3b9a55,0xcaa23a,0x7a3b9a,0xb06a2a];
+  for(let sh=0;sh<4;sh++){ const zz=0.35+sh*0.42;
+    for(let b=0;b<6;b++){ const c=bookCols[(sh*6+b)%bookCols.length];
+      box(bx,by-0.36+b*0.13,zz,0.22,0.1,0.3,M(c,0.8)); } }
+  // rug (centre)
+  box(L*0.55,Wd*0.52,0.005,1.7,2.1,0.01,rugM);
+  // floor lamp (corner) + warm light
+  cyl(L-0.3,0.35,0,0.03,0.03,1.5,metal);
+  cyl(L-0.3,0.35,1.5,0.14,0.1,0.18,M(0xfff0cc,0.5,0,0xffddaa,0.8));
+  const lampLight=new THREE.PointLight(0xffcf88,0.7,6); lampLight.position.copy(W2(L-0.3,0.35,1.55)); furnGroup.add(lampLight);
+  // potted plant (corner)
+  cyl(0.35,0.35,0,0.12,0.09,0.25,woodD);
+  cyl(0.35,0.35,0.25,0.02,0.02,0.5,plant);
+  [[0,0.55],[0.1,0.5],[-0.1,0.5],[0.06,0.62]].forEach(o=>{ const s=new THREE.Mesh(new THREE.SphereGeometry(0.14,8,8),plant);
+    s.position.copy(W2(0.35+o[0],0.35,o[1])); s.scale.set(1,1.4,1); furnGroup.add(s); });
+  scene.add(furnGroup);
+}
+
+// RuView-style glowing green floor grid — the signature look. Extends past the
+// room so the floor reads as an infinite sensing field, brightest at the centre.
+let gridGroup;
+function buildGrid(){
+  if(gridGroup){ scene.remove(gridGroup); disposeGroup(gridGroup); }
+  gridGroup=new THREE.Group();
+  const L=room.length_m,Wd=room.width_m, ext=2.4, step=0.6;
+  const x0=-ext,x1=L+ext, y0=-ext,y1=Wd+ext;
+  const pts=[];
+  for(let x=x0;x<=x1+0.01;x+=step){ pts.push(W2(x,y0,0),W2(x,y1,0)); }
+  for(let y=y0;y<=y1+0.01;y+=step){ pts.push(W2(x0,y,0),W2(x1,y,0)); }
+  const g=new THREE.BufferGeometry().setFromPoints(pts);
+  const grid=new THREE.LineSegments(g,new THREE.LineBasicMaterial({
+    color:0x42ffa1,transparent:true,opacity:0.13,blending:THREE.AdditiveBlending,depthWrite:false}));
+  gridGroup.add(grid);   // dim scan overlay — the real wood floor shows through
+  // bright core disc under the occupant (RuView glow pool)
+  const disc=new THREE.Mesh(new THREE.CircleGeometry(1.5,48),
+    new THREE.MeshBasicMaterial({color:0x0affa1,transparent:true,opacity:0.10,
+      blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide}));
+  disc.rotation.x=-Math.PI/2; disc.position.copy(W2(L/2,Wd/2,0.01)); gridGroup.add(disc);
+  scene.add(gridGroup);
+}
+
+/* ---- wireframe humanoid mesh body: built once from buildHumanGeo(), animated on GPU ---- */
+let bodyEyes=null;
+function buildBody(){
+  const H=buildHumanGeo();
+  N_BODY=H.verts;
+  bodyGeo=H.geo;
+  bodyU={ uTime:{value:0}, uScale:{value:1.0}, uMode:{value:3},
+     uCenter:{value:new THREE.Vector3(0,0.88,0)}, uFloorY:{value:0.0},
+     uSweep:{value:0.0}, uSweepOn:{value:0.0}, uScan:{value:0.0},
+     uColor:{value:new THREE.Color(0xffb454)} }; // amber = SIMULATED until data says real
+  // wireframe humanoid mesh — the grid-wrapped body look
+  const mat=new THREE.ShaderMaterial({uniforms:bodyU,vertexShader:BODY_VERT,fragmentShader:BODY_FRAG,
+     transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,wireframe:true,side:THREE.DoubleSide});
+  bodyPoints=new THREE.Mesh(bodyGeo,mat);
+  bodyPoints.position.copy(W2(room.length_m/2,room.width_m/2,0));  // stand at room centre
+  scene.add(bodyPoints);
+  // glowing eyes (2 points) — child so they track the body morph/position
+  const eg=new THREE.BufferGeometry();
+  eg.setAttribute('position',new THREE.BufferAttribute(new Float32Array([-0.045,1.635,0.105, 0.045,1.635,0.105]),3));
+  eg.setAttribute('aY',new THREE.BufferAttribute(new Float32Array([0.935,0.935]),1));
+  bodyEyes=new THREE.Points(eg,new THREE.ShaderMaterial({uniforms:bodyU,vertexShader:EYE_VERT,fragmentShader:EYE_FRAG,
+     transparent:true,depthWrite:false,blending:THREE.AdditiveBlending}));
+  bodyPoints.add(bodyEyes);
+  bodyBadge=makeLabel('⚠ SIMULATED BODY','#ffb454'); bodyBadge.scale.set(1.7,0.42,1); scene.add(bodyBadge);
+  // soft glow pool behind/under the body
+  const gc=document.createElement('canvas');gc.width=gc.height=128;
+  const gx=gc.getContext('2d');const g=gx.createRadialGradient(64,64,0,64,64,64);
+  g.addColorStop(0,'rgba(49,230,255,.5)');g.addColorStop(1,'rgba(49,230,255,0)');
+  gx.fillStyle=g;gx.fillRect(0,0,128,128);
+  glowSprite=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(gc),
+     blending:THREE.AdditiveBlending,transparent:true,depthWrite:false}));
+  glowSprite.scale.set(1.3,2.0,1); scene.add(glowSprite);
+}
+// place the standing body at the occupant's inferred position (or room centre)
+function placeBody(){
+  if(!bodyPoints) return;
+  let x=room.length_m/2, y=room.width_m/2;
+  const occ=((DATA&&DATA.multinode&&DATA.multinode.occupants)||[])[0];
+  if(occ&&occ.xy){ x=occ.xy[0]; y=occ.xy[1]; }
+  bodyPoints.position.copy(W2(x,y,0));
+}
+
+/* ---- floor heatmap via CanvasTexture ---- */
+function buildHeat(){
+  heatCanvas=document.createElement('canvas'); heatCanvas.width=72; heatCanvas.height=60;
+  heatTex=new THREE.CanvasTexture(heatCanvas);
+  const mat=new THREE.MeshBasicMaterial({map:heatTex,transparent:true,opacity:0.85,
+     blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide});
+  heatMesh=new THREE.Mesh(new THREE.PlaneGeometry(room.length_m,room.width_m),mat);
+  heatMesh.rotation.x=-Math.PI/2; heatMesh.position.y=0.01; scene.add(heatMesh);
+}
+function ramp(v){ // inferno-ish
+  v=Math.max(0,Math.min(1,v));
+  const r=Math.min(255,60+v*260), g=Math.max(0,v*230-40), b=Math.max(0,120-v*120)+v*60;
+  return [r|0,g|0,b|0];
+}
+function updateHeat(hm){
+  if(!hm||!hm.grid) return;
+  const c=heatCanvas,x=c.getContext('2d'),w=hm.w,h=hm.h;
+  const img=x.createImageData(w,h);
+  for(let i=0;i<w*h;i++){ const v=hm.grid[i]||0; const [r,g,b]=ramp(v);
+    img.data[i*4]=r;img.data[i*4+1]=g;img.data[i*4+2]=b;img.data[i*4+3]=Math.min(230,v*255+20); }
+  // draw scaled
+  const tmp=document.createElement('canvas');tmp.width=w;tmp.height=h;tmp.getContext('2d').putImageData(img,0,0);
+  x.clearRect(0,0,c.width,c.height); x.imageSmoothingEnabled=true;
+  x.drawImage(tmp,0,0,c.width,c.height);
+  heatTex.needsUpdate=true;
+}
+
+/* ---- devices ---- */
+function makeLabel(text,color){
+  const c=document.createElement('canvas');c.width=256;c.height=64;const x=c.getContext('2d');
+  x.font='bold 30px sans-serif';x.fillStyle=color;x.textAlign='center';x.fillText(text.slice(0,20),128,42);
+  const s=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),transparent:true,depthWrite:false}));
+  s.scale.set(1.3,0.33,1); return s;
+}
+function disposeGroup(g){ // three.js does NOT free GPU memory on remove()
+  if(!g) return;
+  g.traverse(o=>{ if(o.geometry) o.geometry.dispose();
+    if(o.material){ const m=o.material; if(m.map) m.map.dispose(); m.dispose(); } });
+}
+let deviceHit=[];
+function buildDevices(){
+  if(deviceGroup){ scene.remove(deviceGroup); disposeGroup(deviceGroup); }
+  deviceGroup=new THREE.Group(); deviceHit=[];
+  const list=((DATA&&DATA.devices&&DATA.devices.devices)||[]);
+  const n=list.length;
+  list.forEach((d,i)=>{
+    // REAL positioning: pos.xy from RSSI (gateway) / RTT (peers) / self; illustrative only as fallback
+    const pos=d.pos||{}; let x,y,z=0.05;
+    if(pos.xy){ x=pos.xy[0]; y=pos.xy[1]; z=d.is_self?0.02:0.05; }
+    else { x=room.length_m/2; y=room.width_m/2; }
+    // colour by signal SOURCE so provenance reads at a glance
+    const src=pos.source||'illustrative';
+    const col = d.is_self?0x31e6ff : (src==='rssi')?0x42ffa1 : (src==='rtt')?0x8fd8ff :
+                ((d.kind||'').indexOf('esp32')>=0?0x42ffa1 : 0x6a7a82);
+    const dim = (src==='illustrative');
+    const mesh=new THREE.Mesh(new THREE.IcosahedronGeometry(d.is_self?0.13:0.09,0),
+      new THREE.MeshStandardMaterial({color:col,emissive:col,emissiveIntensity:dim?0.35:0.9,roughness:0.3,
+        transparent:dim,opacity:dim?0.6:1.0}));
+    mesh.position.copy(W2(x,y,z)); deviceGroup.add(mesh);
+    const base=W2(x,y,0);
+    const link=new THREE.Line(new THREE.BufferGeometry().setFromPoints([base,mesh.position]),
+      new THREE.LineBasicMaterial({color:col,transparent:true,opacity:dim?0.15:0.3})); deviceGroup.add(link);
+    // range ring for the RSSI-ranged gateway (the ring radius encodes the REAL range)
+    if(src==='rssi'&&pos.range_m){
+      const ring=new THREE.Mesh(new THREE.RingGeometry(pos.range_m-0.03,pos.range_m,40),
+        new THREE.MeshBasicMaterial({color:0x42ffa1,side:THREE.DoubleSide,transparent:true,opacity:0.25,
+          blending:THREE.AdditiveBlending,depthWrite:false}));
+      ring.rotation.x=-Math.PI/2; ring.position.copy(W2(room.length_m/2,room.width_m/2,0.02)); deviceGroup.add(ring);
+    }
+    const name=d.is_gateway?'🛰️ '+(d.role||'gateway'):(d.role||d.vendor||d.hostname||d.ip||'host');
+    const tag = src==='rssi'?(' · '+pos.range_m+'m') : src==='rtt'?(' · '+pos.rtt_ms+'ms') :
+                (d.rtt_ms!=null?(' · '+d.rtt_ms+'ms'):(dim?' · ~':''));
+    const lab=makeLabel(name.slice(0,20)+tag, dim?'#8fa2ac':(d.online?'#dff4fa':'#9fb2bc'));
+    lab.position.copy(mesh.position.clone().add(new THREE.Vector3(0,0.28,0))); deviceGroup.add(lab);
+    deviceHit.push({mesh,dev:d});
+  });
+  scene.add(deviceGroup);
+}
+
+// ESP32 sensor nodes + estimated occupant markers (multi-node RTI)
+function buildNodes(){
+  if(nodeGroup){ scene.remove(nodeGroup); disposeGroup(nodeGroup); }
+  nodeGroup=new THREE.Group();
+  const mn=(DATA&&DATA.multinode)||{}; const real=mn.mode==='real';
+  (mn.nodes||[]).forEach(nd=>{ if(!nd.xy) return;
+    const col=nd.active?0x42ffa1:0x557788;
+    const m=new THREE.Mesh(new THREE.ConeGeometry(0.08,0.2,4),
+      new THREE.MeshStandardMaterial({color:col,emissive:col,emissiveIntensity:nd.active?1.0:0.3}));
+    m.position.copy(W2(nd.xy[0],nd.xy[1],0.1)); nodeGroup.add(m);
+    const lab=makeLabel(nd.id+(nd.active?(' · '+Math.round(nd.motion*100)+'%'):' · idle'), nd.active?'#42ffa1':'#7fa0ac');
+    lab.scale.set(1.0,0.26,1); lab.position.copy(m.position.clone().add(new THREE.Vector3(0,0.22,0)));
+    nodeGroup.add(lab);
+  });
+  // estimated occupant(s) — a marker ring on the floor
+  (mn.occupants||[]).forEach(o=>{ if(!o.xy) return;
+    const ring=new THREE.Mesh(new THREE.RingGeometry(0.12,0.2,24),
+      new THREE.MeshBasicMaterial({color:real?0x42ffa1:0xffb454,side:THREE.DoubleSide,
+        transparent:true,opacity:0.9,blending:THREE.AdditiveBlending,depthWrite:false}));
+    ring.rotation.x=-Math.PI/2; ring.position.copy(W2(o.xy[0],o.xy[1],0.03)); nodeGroup.add(ring);
+    const lab=makeLabel((real?'● occupant':'⚠ occupant (sim)'),real?'#42ffa1':'#ffb454');
+    lab.scale.set(1.2,0.3,1); lab.position.copy(W2(o.xy[0],o.xy[1],0.5)); nodeGroup.add(lab);
+  });
+  scene.add(nodeGroup);
+}
+
+function buildSweep(){
+  const geo=new THREE.CircleGeometry(Math.max(room.length_m,room.width_m)*0.6,32,0,Math.PI/3);
+  sweep=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({color:0x31e6ff,transparent:true,opacity:0.14,
+    side:THREE.DoubleSide,blending:THREE.AdditiveBlending,depthWrite:false}));
+  sweep.rotation.x=-Math.PI/2; sweep.position.y=0.02; sweep.visible=false; scene.add(sweep);
+}
+
+/* ---- trajectory (4D) ---- */
+function updateTraj(traj){
+  if(trajLine){ scene.remove(trajLine); trajLine.geometry.dispose(); trajLine=null; }
+  if(MODE!=='4'||!traj) return;
+  const pts=[]; Object.values(traj).forEach(arr=>{ arr.forEach(p=>pts.push(W2(p[0],p[1],0.05+p[2]))); });
+  if(pts.length<2) return;
+  const g=new THREE.BufferGeometry().setFromPoints(pts);
+  trajLine=new THREE.Line(g,new THREE.LineBasicMaterial({color:0xffb454,transparent:true,opacity:0.8,
+    blending:THREE.AdditiveBlending})); scene.add(trajLine);
+}
+
+/* ---- camera + animate ---- */
+function updateCam(){
+  camR  += (camRTgt  - camR )*0.10;   // cinematic eased zoom / pitch between modes
+  camPhi += (camPhiTgt - camPhi)*0.10;
+  if(autoRot) camTheta+=0.004;
+  if(sweepMode){ camTheta=-0.7+Math.sin(Date.now()/2600)*1.3; if(sweep){sweep.visible=true;sweep.rotation.z+=0.03;} }
+  else if(sweep) sweep.visible=false;
+  const p=camPhi;
+  camera.position.set(camR*Math.sin(p)*Math.cos(camTheta), camR*Math.cos(p), camR*Math.sin(p)*Math.sin(camTheta));
+  camera.lookAt(0,0.9,0);
+}
+let shimmer=0;
+function animate(){
+  requestAnimationFrame(animate);
+  if(bodyU){
+    const nowS=performance.now()/1000;
+    bodyU.uTime.value=nowS;
+    bodyU.uScan.value=(nowS*0.35)%1.0;                   // scan band rises up the body
+    // badge above head + glow at torso, following the standing body
+    if(bodyPoints){ const bp=bodyPoints.position;
+      if(bodyBadge) bodyBadge.position.set(bp.x, bp.y+2.0, bp.z);
+      if(glowSprite) glowSprite.position.set(bp.x, bp.y+0.9, bp.z); }
+    bodyScale += (bodyScaleTgt-bodyScale)*0.08;          // eased grow/shrink between modes
+    bodyU.uScale.value=bodyScale;
+    bodyU.uMode.value = (MODE==='1'?1:(MODE==='2'?2:3));  // 1D wave · 2D flat · spatial 1:1
+    if(sweepMode){ bodyU.uSweepOn.value=1.0; bodyU.uSweep.value+=0.03;
+      if(bodyU.uSweep.value>Math.PI) bodyU.uSweep.value-=6.2831853; }
+    else bodyU.uSweepOn.value=0.0;
+  }
+  // the point-cloud body now shows in EVERY mode, morphing per perspective
+  if(bodyPoints) bodyPoints.visible=true;
+  if(glowSprite) glowSprite.visible=(MODE!=='1'&&MODE!=='2');
+  if(bodyBadge) bodyBadge.visible=(MODE!=='1'&&MODE!=='2');
+  if(wallGroup) wallGroup.visible=(MODE!=='1'&&MODE!=='2');
+  if(heatMesh) heatMesh.visible=(MODE!=='1');
+  if(deviceGroup) deviceGroup.visible=(MODE!=='1');
+  if(nodeGroup) nodeGroup.visible=(MODE!=='1');
+  if(trajLine) trajLine.visible=(MODE==='4');
+  updateCam();
+  renderer.render(scene,camera);
+}
+
+/* ---- 1D oscilloscope overlay ---- */
+function draw1D(){
+  const c=document.getElementById('osc'),x=c.getContext('2d');
+  x.clearRect(0,0,c.width,c.height);
+  const v=(DATA&&DATA.vitals)||{}, spec=v.spectrum||[], real=DATA&&DATA.csi_mode==='real';
+  const col=real?'#42ffa1':'#ffb454';
+  // breathing waveform
+  x.strokeStyle=col;x.lineWidth=2.5;x.beginPath();
+  const cy=c.height*0.40, amp=c.height*0.14, t=Date.now()/1000, bps=(v.breathing_bpm||12)/60;
+  for(let px=0;px<c.width;px++){const y=cy+Math.sin((px/c.width*6-t*bps*6.28))*amp; px?x.lineTo(px,y):x.moveTo(px,y);}
+  x.stroke();
+  // HONEST: this sine is RECONSTRUCTED from the BPM number — it is never raw CSI
+  // samples. The RATE may be real; the wave shape is always a reconstruction.
+  x.fillStyle=col;x.font='700 19px sans-serif';x.textAlign='left';
+  x.fillText('breathing waveform · reconstructed from '+(real?'REAL rate':'SIM rate'),40,cy-amp-24);
+  x.fillStyle='#84c1cf';x.font='13px sans-serif';
+  x.fillText('(shape is a reconstruction, not raw CSI samples)',40,cy-amp-4);
+  // spectrum bars
+  if(spec.length){ const bw=c.width*0.7/spec.length, x0=c.width*0.15, y0=c.height*0.82;
+    x.fillStyle='rgba(49,230,255,.7)';
+    spec.forEach((s,i)=>{const bh=s*c.height*0.28; x.fillRect(x0+i*bw,y0-bh,Math.max(1,bw-1),bh);});
+    x.fillStyle='#84c1cf';x.font='16px sans-serif';x.fillText('CSI band spectrum (0.12–0.55 Hz)',x0,y0+26);
+  }
+  // big BPM
+  x.fillStyle='#31e6ff';x.font='800 72px sans-serif';x.textAlign='center';
+  x.fillText((v.breathing_bpm||0).toFixed(0),c.width/2,c.height*0.30);
+  x.fillStyle='#84c1cf';x.font='18px sans-serif';x.fillText('BREATHS / MIN',c.width/2,c.height*0.30+30);
+}
+
+/* ---- data poll ---- */
+async function poll(){
+  try{ const r=await fetch('/radar-data',{cache:'no-store'}); DATA=await r.json(); apply(); }catch(e){}
+}
+function apply(){
+  if(!DATA) return;
+  const dv=DATA.devices||{}, geo=DATA.geometry||{}, vit=DATA.vitals||{}, csi=DATA.csi_mode||'simulated';
+  if(NO3D){ applyHud(dv, geo, vit, csi); return; }   // no three.js: metrics + 1D stay live
+  if(geo.room){ const changed=room.length_m!==geo.room.length_m;
+     room=geo.room; if(changed){ buildRoom();
+       if(heatMesh){scene.remove(heatMesh); heatMesh.geometry.dispose();
+         heatMesh.material.map&&heatMesh.material.map.dispose(); heatMesh.material.dispose(); buildHeat();} } }
+  // keypoints -> target
+  const body=(geo.bodies||[])[0];
+  if(body){ const kp=KP_NAMES.map(n=>[0,0,0]); (body.keypoints||[]).forEach(k=>{const i=NAME2I[k.name];if(i!=null)kp[i]=k.xyz;}); tgtKP=kp; }
+  // prefer the REAL multi-node RTI motion image for the floor heatmap when present
+  const mn=DATA.multinode||{};
+  if(mn.mode==='real'&&mn.grid){ updateHeat({w:mn.grid.w,h:mn.grid.h,grid:mn.grid.data}); }
+  else { updateHeat((DATA.field||{}).heatmap); }
+  updateTraj((DATA.field||{}).trajectory);
+  buildDevices();
+  buildNodes();
+  placeBody();   // stand the humanoid at the inferred occupant position
+  // body provenance: SIMULATED bodies are amber + badged; only real CSI+model is green
+  const bodyReal = csi==='real';
+  if(bodyU) bodyU.uColor.value.set(bodyReal?0x42ffa1:0xffb454);   // amber SIM → cyan REAL
+  if(glowSprite) glowSprite.material.color.set(bodyReal?0x42ffa1:0xffb454);
+  if(bodyBadge && bodyBadge._real!==bodyReal){
+    scene.remove(bodyBadge); if(bodyBadge.material.map)bodyBadge.material.map.dispose(); bodyBadge.material.dispose();
+    bodyBadge=makeLabel(bodyReal?'● REAL BODY (CSI)':'⚠ SIMULATED BODY',bodyReal?'#42ffa1':'#ffb454');
+    bodyBadge.scale.set(1.7,0.42,1); bodyBadge._real=bodyReal; scene.add(bodyBadge);
+  }
+  applyHud(dv, geo, vit, csi);
+}
+function applyHud(dv, geo, vit, csi){
+  const net=(DATA&&DATA.network)||{};
+  // ── REAL NETWORK section (measured live on the Wi-Fi) ──────────────
+  document.getElementById('p-sub').textContent=dv.subnet||net.subnet||'—';
+  document.getElementById('p-dev').textContent=(dv.count||0)+' devices';
+  const gw=net.gateway||dv.gateway;
+  document.getElementById('p-gw').textContent='gateway '+(gw||'—');
+  const online=(net.online!=null?net.online:dv.online)||0;
+  document.getElementById('p-online').textContent=online+' online';
+  document.getElementById('m-dev').textContent=dv.count||0;
+  document.getElementById('m-online').innerHTML='<span class="onl">'+online+'</span> / '+(dv.count||0);
+  document.getElementById('m-gw').textContent=gw||'—';
+  document.getElementById('m-subnet').textContent=dv.subnet||net.subnet||'—';
+  document.getElementById('m-scan').textContent=(net.scan_seconds!=null?net.scan_seconds+'s':'—');
+  const roles=net.by_role||dv.by_role||{};
+  document.getElementById('m-roles').innerHTML=Object.keys(roles).sort((a,b)=>roles[b]-roles[a])
+    .map(r=>`<span class="rp">${r}<b>${roles[r]}</b></span>`).join('');
+  // REAL presence — inferred from active personal devices (honest, not through-wall)
+  const occ=(DATA&&DATA.occupancy_real)||{};
+  const pres=occ.people_estimate!=null?occ.people_estimate:'—';
+  document.getElementById('m-presence').innerHTML=`~${pres} <span style="font-size:11px;color:#8fb6c2">(${occ.active_personal||0} devices · ${occ.confidence||'—'})</span>`;
+  document.getElementById('b-presence').textContent=occ.badge||'';
+  const st=document.getElementById('sense-tag'); const sReal=csi==='real';
+  st.textContent=sReal?'REAL':'SIM'; st.className='mini-sim'+(sReal?' real':'');
+  const pc=document.getElementById('p-csi'); pc.textContent='sensing: '+csi; pc.className='pill '+(csi==='real'?'real':'sim');
+  document.getElementById('m-occ').textContent=vit.occupancy||0;
+  document.getElementById('m-bpm').textContent=(vit.breathing_bpm||0).toFixed(1)+' bpm';
+  document.getElementById('m-mot').textContent=(vit.motion_energy!=null?vit.motion_energy:'—');
+  const rm=geo.room||{}; document.getElementById('m-room').textContent=rm.length_m?`${rm.length_m}×${rm.width_m}×${rm.height_m}`:'—';
+  const mc=document.getElementById('m-csi'); mc.textContent=csi==='real'?'REAL':'SIM'; mc.style.color=csi==='real'?'var(--green)':'var(--amber)';
+  const bb=document.getElementById('b-breath'); bb.textContent=vit.breath_badge||''; bb.className='badge'+(csi==='real'?' real':'');
+  const bm=document.getElementById('b-motion'); bm.textContent=vit.badge||''; bm.className='badge'+(csi==='real'?' real':'');
+  document.getElementById('note').textContent='الغرفة والأثاث تمثيليان مولّدان (الواي فاي لا يصوّر غرفتك) · مواقع الأجهزة حقيقية من RSSI/RTT — room & furniture are a GENERATED representative interior; WiFi cannot image your room; device positions are real. '+(geo.honest_note||'')+' '+(DATA.hardware_path_badge||'');
+}
+
+/* ---- interaction ---- */
+let drag=false,lx=0,ly=0,moved=0;
+function onDown(e){drag=true;lx=e.clientX;ly=e.clientY;moved=0;}
+function onUp(e){ if(drag&&moved<6) pick(e.clientX,e.clientY); drag=false; }
+function onMove(e){ if(!drag)return; const dx=e.clientX-lx,dy=e.clientY-ly; moved+=Math.abs(dx)+Math.abs(dy);
+  camTheta+=dx*0.006; camPhi=Math.max(0.2,Math.min(1.5,camPhi+dy*0.005)); lx=e.clientX;ly=e.clientY; }
+function pick(px,py){
+  if(!deviceHit.length) return;
+  let best=null,bd=1e9;
+  deviceHit.forEach(h=>{ const v=h.mesh.position.clone().project(camera);
+    if(v.z>1) return;   // behind the camera / beyond far plane — not clickable
+    const sx=(v.x*0.5+0.5)*innerWidth, sy=(-v.y*0.5+0.5)*innerHeight;
+    const dd=Math.hypot(sx-px,sy-py); if(dd<40&&dd<bd){bd=dd;best=h.dev;} });
+  if(best) openDev(best);
+}
+document.querySelectorAll('.mbtn').forEach(b=>b.onclick=()=>{
+  if(NO3D && b.dataset.m!=='1') return;   // 3D modes disabled until three.js loads
+  document.querySelectorAll('.mbtn').forEach(x=>x.classList.remove('on')); b.classList.add('on');
+  MODE=b.dataset.m; autoRot=(MODE==='360'); sweepMode=(MODE==='180');
+  const osc=document.getElementById('osc'); osc.style.display=MODE==='1'?'block':'none';
+  // per-mode morph + camera targets (eased in the render loop → cinematic transition)
+  if(MODE==='1'){ bodyScaleTgt=1.0; camRTgt=6.5; camPhiTgt=1.18; }        // 1D huge wave, side view
+  else if(MODE==='2'){ bodyScaleTgt=1.8; camRTgt=8.0; camPhiTgt=0.30; }   // 2D flat, top-down
+  else { bodyScaleTgt=1.0; camRTgt=7.2; camPhiTgt=1.15; }                 // spatial, near-natural 1:1
+  if(MODE==='4') updateTraj((DATA&&DATA.field||{}).trajectory);
+});
+
+/* ---- device panel (upgraded, honest) ---- */
+let selected=null;
+function openDev(d){ selected=d; document.getElementById('dev').classList.add('open'); renderDev('files'); }
+function closeDev(){ document.getElementById('dev').classList.remove('open'); }
+function renderDev(tab){
+  const d=selected; if(!d) return; const ctl=d.control||{}; const ports=(d.ports&&Object.keys(d.ports).length?d.ports:(ctl.open_control_ports||{}));
+  const tabs=[['metrics','معلومات'],['files','ملفات'],['transfer','نقل'],['terminal','طرفية']];
+  const title=d.role||(d.vendor&&d.vendor!=='unknown'?d.vendor:(d.hostname||'Device'));
+  const onlDot=d.online?'<span class="onl">● online</span>':'<span class="off">○ quiet</span>';
+  let h=`<h2>${title} ${d.is_gateway?'<span class="rp">🛰️ gateway</span>':''}</h2>`+
+    `<div class="sub">${d.ip||''} · ${d.mac||''} · ${onlDot}${d.rtt_ms!=null?' · '+d.rtt_ms+'ms':''}</div>`+
+    `<div class="tabs">`+tabs.map(t=>`<span class="tab ${t[0]===tab?'on':''}" onclick="renderDev('${t[0]}')">${t[1]}</span>`).join('')+`</div><div class="tabc">`;
+  const openList=Object.keys(ports).map(p=>`:${p} ${ports[p].service}`).join(' · ')||'none open';
+  if(tab==='files'){
+    if(ports[445]||ports[548]) h+=`مشاركة SMB/AFP متاحة.<p>افتح في Finder <code>smb://${d.ip}</code> (Cmd-K) وصادق.</p><div class="warn">لا وصول صامت — مصادقة على الجهاز مطلوبة.</div>`;
+    else if(ports[62078]) h+=`<div class="warn">جهاز iOS — الوصول عبر Wi‑Fi يحتاج تطبيق WebDAV/SMB على الهاتف بموافقتك (قيد iOS).</div>`;
+    else if(ports[5555]) h+=`Android ADB على :5555.<p><code>adb -s ${d.ip}:5555 shell ls /sdcard</code> بعد الموافقة على الهاتف.</p>`;
+    else h+=`<div class="warn">لا منفذ ملفات مفتوح. فعّل SMB/SSH/ADB أولًا.</div>`;
+  } else if(tab==='transfer'){
+    h+=`أرسل ملفًا من هذا الماك إلى ${d.ip} عبر أدوات النظام الحقيقية.
+      <input class="ti" id="tf-path" placeholder="/Users/ahmed/Desktop/file.jpg">
+      <button class="act" onclick="doTransfer()">إرسال · Send</button>
+      <div id="tf-out" style="margin-top:12px"></div>
+      <div class="warn" style="margin-top:8px">يتطلب اقتران/تصريح مسبق (SSH/SMB/ADB). لا اختراق.</div>`;
+  } else if(tab==='terminal'){
+    if(ports[22]) h+=`SSH على :22.<p><code>ssh ${d.ip}</code></p><div class="warn">لا أُدخل كلمات مرور — تُنفَّذ بمصادقتك.</div>`;
+    else h+=`<div class="warn">لا SSH (:22) — الطرفية عن بعد غير متاحة حتى تفعّله.</div>`;
+  } else {
+    // معلومات · full REAL per-device intel measured live on the Wi-Fi
+    const pk=Object.keys(ports);
+    h+=`<div class="row"><span>Role · الدور</span><b>${d.role||d.kind||'—'}</b></div>
+      <div class="row"><span>IP</span><b>${d.ip||'—'}</b></div>
+      <div class="row"><span>MAC</span><b style="font-size:12px">${d.mac||'—'}</b></div>
+      <div class="row"><span>Vendor · المُصنّع</span><b>${d.vendor&&d.vendor!=='unknown'?d.vendor:'—'}</b></div>
+      <div class="row"><span>Host</span><b style="font-size:11px">${d.hostname||'—'}</b></div>
+      <div class="row"><span>Status</span><b>${d.online?'<span class="onl">● online</span>':'<span class="off">○ quiet</span>'}${d.is_gateway?' · 🛰️ gateway':''}${d.is_self?' · this Mac':''}</b></div>
+      <div class="row"><span>Latency · RTT</span><b>${d.rtt_ms!=null?d.rtt_ms+' ms':'no reply'}</b></div>
+      <div style="margin:10px 0 4px;font-size:12px;color:var(--cyan);font-weight:800">المنافذ المفتوحة · OPEN SERVICES (${pk.length})</div>`;
+    if(pk.length) h+=pk.map(p=>`<div class="prow"><span class="pn">:${p} ${ports[p].service}</span><span class="ps">${ports[p].enables||''}</span></div>`).join('');
+    else h+=`<div class="warn">لا منافذ مفتوحة مرئية — الجهاز مغلق أو جدار حماية. / no open ports visible (device firewalled or asleep).</div>`;
+    h+=`<div class="badge" style="margin-top:10px">${(DATA&&DATA.network&&DATA.network.badge)||''}</div>
+      <div class="badge" style="margin-top:4px">ℹ️ RTT = زمن ذهاب-إياب الشبكة، ليس قوة إشارة الراديو (RSSI). / RTT is round-trip latency, not device radio signal.</div>
+      <div class="badge${(d.pos&&d.pos.real)?' real':''}" style="margin-top:6px">${(d.pos&&d.pos.badge)||''}</div>`;
+  }
+  document.getElementById('dev-inner').innerHTML=h+`</div>`;
+}
+async function doTransfer(){
+  const path=document.getElementById('tf-path').value.trim(),out=document.getElementById('tf-out');
+  if(!path){out.textContent='أدخل مسار ملف.';return;} out.textContent='جارٍ الإرسال…';
+  try{ const r=await fetch('/api/radar-transfer',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({path,target_ip:selected.ip})}); const j=await r.json();
+    out.innerHTML=j.ok?('✅ '+(j.method||'')+' تم'):('⚠️ '+(j.error||'فشل')+(j.hint?'<br>'+j.hint:'')); }
+  catch(e){ out.textContent='خطأ اتصال بالخادم.'; }
+}
+
+/* ---- boot ---- */
+function boot(){
+  const osc=document.getElementById('osc'); osc.width=innerWidth; osc.height=innerHeight;
+  if(!window.THREE){
+    // GRACEFUL DEGRADE — the old code returned here, killing EVERY mode and the
+    // device poll ("all options not work"). 1D + live metrics need no three.js,
+    // so they stay alive; only the 3D-dependent modes are dimmed.
+    NO3D=true; MODE='1'; osc.style.display='block';
+    document.body.insertAdjacentHTML('beforeend',
+      '<div id="no3d" style="position:fixed;bottom:18px;left:0;right:0;text-align:center;color:#ffb454;font-size:15px;line-height:1.6">'+
+      '⚠️ محرك 3D لم يُحمَّل — وضع 1D والقياسات والأجهزة تعمل. أعد تشغيل جارفيس لتفعيل 2D/3D/4D.<br>'+
+      '3D engine not loaded — 1D, live metrics and devices still work. Restart JARVIS to enable 2D/3D/4D.</div>');
+    document.querySelectorAll('.mbtn').forEach(b=>{
+      const is1d=b.dataset.m==='1';
+      b.classList.toggle('on', is1d);
+      if(!is1d){ b.style.opacity=.35; b.title='needs three.js — restart JARVIS / أعد التشغيل'; }
+    });
+    poll(); setInterval(poll,1500);
+    (function loop1d(){ if(MODE==='1') draw1D(); requestAnimationFrame(loop1d); })();
+    return;
+  }
+  initThree(); poll(); setInterval(poll,1500);
+  (function loop1d(){ if(MODE==='1') draw1D(); requestAnimationFrame(loop1d); })();
+}
+/* ─────────────── PASSWORD LOCK (669033) ───────────────
+   Ahmed's order: the WiFi radar option opens a password screen; only the correct
+   code opens the radar. Client-side gate on the local dashboard (his own PIN on
+   his own machine — not a network credential). Unlock persists for the tab. */
+const PASSCODE='669033';
+let lkBuf='';
+function lkRender(err){
+  const dots=document.querySelectorAll('#lk-dots .d');
+  dots.forEach((d,i)=>{ d.className='d'+(err?' err':(i<lkBuf.length?' on':'')); });
+}
+function lkKey(n){
+  const m=document.getElementById('lk-msg'); if(m) m.textContent='';
+  if(lkBuf.length>=6) return;
+  lkBuf+=n; lkRender(false);
+  if(lkBuf.length===6) setTimeout(lkEnter,120);
+}
+function lkDel(){ lkBuf=lkBuf.slice(0,-1); lkRender(false); }
+function lkEnter(){
+  if(lkBuf===PASSCODE){
+    try{ sessionStorage.setItem('radarUnlocked','1'); }catch(_){}
+    lkRender(false); unlockRadar();
+  } else {
+    lkRender(true); const m=document.getElementById('lk-msg');
+    if(m) m.textContent='رمز خاطئ · wrong code';
+    lkBuf=''; setTimeout(()=>lkRender(false),700);
+  }
+}
+addEventListener('keydown',e=>{
+  const lock=document.getElementById('lock'); if(!lock||lock.style.display==='none') return;
+  if(e.key>='0'&&e.key<='9') lkKey(e.key);
+  else if(e.key==='Backspace') lkDel();
+  else if(e.key==='Enter') lkEnter();
+});
+function unlockRadar(){
+  const lk=document.getElementById('lock'); if(lk) lk.style.display='none';
+  document.getElementById('confirm').style.display='none';
+  if(!window._radarBooted){ window._radarBooted=true; boot(); }
+}
+/* RuView-style animated grid behind the lock */
+(function lockGrid(){
+  const cv=document.getElementById('lk-grid'); if(!cv) return;
+  const cx=cv.getContext('2d'); let t=0;
+  function fit(){ cv.width=innerWidth; cv.height=innerHeight; }
+  fit(); addEventListener('resize',fit);
+  (function draw(){
+    if(document.getElementById('lock').style.display==='none') return;
+    t+=0.016; cx.clearRect(0,0,cv.width,cv.height);
+    const H=cv.height,W=cv.width,horizon=H*0.42;
+    cx.strokeStyle='rgba(66,255,161,.22)'; cx.lineWidth=1;
+    for(let i=-12;i<=12;i++){ const x=W/2+i*70;
+      cx.beginPath(); cx.moveTo(W/2,horizon); cx.lineTo(x*2-W/2,H); cx.stroke(); }
+    for(let j=0;j<16;j++){ const p=((j+ (t*0.5%1))/16); const y=horizon+(H-horizon)*p*p;
+      cx.globalAlpha=Math.min(1,p*1.6); cx.beginPath(); cx.moveTo(0,y); cx.lineTo(W,y); cx.stroke(); }
+    cx.globalAlpha=1;
+    const sy=horizon+(H-horizon)*(((t*0.25)%1)**2);
+    const g=cx.createLinearGradient(0,sy-30,0,sy+30);
+    g.addColorStop(0,'rgba(66,255,161,0)'); g.addColorStop(.5,'rgba(66,255,161,.5)'); g.addColorStop(1,'rgba(66,255,161,0)');
+    cx.fillStyle=g; cx.fillRect(0,sy-30,W,60);
+    requestAnimationFrame(draw);
+  })();
+})();
+lkRender(false);
+// Boot immediately if already unlocked this tab, or if a valid key is in the URL
+// (?k=669033 lets the voice tool open straight through). Otherwise the lock waits.
+if((()=>{try{return sessionStorage.getItem('radarUnlocked')==='1';}catch(_){return false;}})()
+   || params.get('k')===PASSCODE){
+  unlockRadar();
+} else {
+  // keep the live network data warm behind the lock so unlock is instant
+  fetch('/radar-data',{cache:'no-store'}).then(r=>r.json()).then(d=>{DATA=d;}).catch(()=>{});
+}
+</script>
+</body>
+</html>

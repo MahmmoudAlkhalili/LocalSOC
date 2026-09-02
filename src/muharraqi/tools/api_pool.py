@@ -37,6 +37,32 @@ def has_any_key() -> bool:
     return bool(gemini_keys() or groq_keys())
 
 
+def _record_use(provider: str) -> None:
+    """Note which provider answered, for the dashboard's brain indicator.
+
+    Best-effort telemetry: a full disk must never fail a generation that
+    already succeeded.
+    """
+    from datetime import datetime
+
+    from muharraqi.config.paths import resolve_paths
+
+    try:
+        path = resolve_paths().state_dir / "api_status.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(
+            json.dumps(
+                {
+                    "provider": provider,
+                    "ts": datetime.now().isoformat(timespec="seconds"),
+                }
+            ),
+            encoding="utf-8",
+        )
+    except OSError:
+        pass
+
+
 def _gemini_generate(prompt: str, api_key: str) -> str:
     """One Gemini call. Injectable seam for tests."""
     from google import genai
@@ -110,6 +136,7 @@ def generate_text(prompt: str) -> tuple[str, str]:
             last_error = str(exc)
             continue
         if answer:
+            _record_use("gemini")
             return answer, ""
         last_error = "Gemini returned nothing"
 
@@ -120,6 +147,7 @@ def generate_text(prompt: str) -> tuple[str, str]:
             last_error = str(exc)
             continue
         if answer:
+            _record_use("groq")
             return answer, ""
         last_error = "Groq returned nothing"
 

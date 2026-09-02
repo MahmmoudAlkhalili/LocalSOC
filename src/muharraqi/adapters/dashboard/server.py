@@ -7,9 +7,15 @@ which on a shared network means anyone at all. Here a single access token is
 minted at startup and printed once; without it there is no page, no API, and no
 socket.
 
-The served page is the visual face carried over from the previous project, kept
-byte-for-byte. It already speaks a specific protocol, so this server implements
-that contract rather than editing 160 KB of HTML.
+The served pages are the visual faces carried over from the previous project,
+kept byte-for-byte. They already speak a specific protocol, so this server
+implements that contract rather than editing hundreds of KB of HTML.
+
+Navigation between screens works through a session cookie: the first page
+opened with the printed ``?key=`` link sets it, and from then on the plain
+links the old pages use (``/core``, ``/vault``, …) and their un-headered data
+polls authorise through the cookie. No page is ever served to a visitor
+without the key or the cookie, so the token still never leaks.
 """
 
 # NOTE: deliberately no ``from __future__ import annotations`` here.
@@ -30,6 +36,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+from muharraqi.adapters.dashboard import feeds
 from muharraqi.adapters.dashboard.hub import DashboardHub
 from muharraqi.core.audio import MICROPHONE_FORMAT
 from muharraqi.core.errors import ConfigurationError
@@ -40,6 +47,74 @@ _log = logging.getLogger(__name__)
 
 _STATIC_DIR = Path(__file__).resolve().parent / "static"
 _PAGE = _STATIC_DIR / "dashboard.html"
+
+#: The session cookie the first keyed page-load sets, so the plain links and
+#: bare fetches inside the restored screens keep working.
+_COOKIE = "muharraqi_key"
+
+#: Every restored screen: route -> file in ``static/``. ``/dash`` (the main
+#: dashboard) is handled separately because it existed first.
+_SCREENS: dict[str, str] = {
+    "/hub": "hub.html",
+    "/live": "live.html",
+    "/answer": "answer.html",
+    "/core": "core.html",
+    "/neural": "neural.html",
+    "/brain": "neural.html",
+    "/mesh": "mesh.html",
+    "/graph": "graph.html",
+    "/network": "brain_net.html",
+    "/2brain": "brain_net.html",
+    "/mind": "brain3d.html",
+    "/terminals": "terminals.html",
+    "/vault": "vault.html",
+    "/radar": "muharraqi_radar.html",
+    "/welcome": "welcome.html",
+}
+
+#: The floating screen-switcher injected into every served page. The links are
+#: plain because the session cookie carries the authorisation.
+_NAV_ITEMS: tuple[tuple[str, str], ...] = (
+    ("/dash", "Dashboard"),
+    ("/hub", "Hub"),
+    ("/live", "Live"),
+    ("/answer", "Answer"),
+    ("/core", "Core"),
+    ("/neural", "Neural"),
+    ("/mesh", "Mesh"),
+    ("/graph", "Graph"),
+    ("/network", "Network"),
+    ("/mind", "Mind"),
+    ("/terminals", "Terminals"),
+    ("/vault", "Vault"),
+    ("/radar", "Radar"),
+)
+
+
+def _nav_overlay(current: str) -> str:
+    links = "".join(
+        f'<a href="{route}"'
+        + (' style="color:#42ffa1"' if route == current else "")
+        + f">{label}</a>"
+        for route, label in _NAV_ITEMS
+    )
+    return (
+        '<div id="muharraqi-nav" style="position:fixed;bottom:14px;right:14px;'
+        "z-index:2147483000;font-family:'Segoe UI',Tahoma,sans-serif;font-size:13px\">"
+        '<div id="muharraqi-nav-panel" style="display:none;background:rgba(2,10,8,.95);'
+        "border:1px solid rgba(66,255,161,.45);border-radius:12px;padding:10px 12px;"
+        'margin-bottom:8px;box-shadow:0 0 30px rgba(0,0,0,.6);text-align:right">'
+        + links
+        + "</div>"
+        '<button id="muharraqi-nav-btn" style="width:40px;height:40px;border-radius:50%;'
+        "border:1px solid rgba(66,255,161,.6);background:rgba(2,10,8,.9);color:#42ffa1;"
+        'font-size:18px;cursor:pointer;float:right">☰</button>'
+        "<style>#muharraqi-nav-panel a{display:block;color:#bff5da;text-decoration:none;"
+        "padding:3px 4px;white-space:nowrap}#muharraqi-nav-panel a:hover{color:#42ffa1}</style>"
+        "<script>document.getElementById('muharraqi-nav-btn').onclick=function(){"
+        "var p=document.getElementById('muharraqi-nav-panel');"
+        "p.style.display=p.style.display==='none'?'block':'none';};</script></div>"
+    )
 
 _INSTALL_HINT = (
     "The web dashboard needs FastAPI and uvicorn. Install them with:\n"
@@ -109,6 +184,7 @@ class DashboardServer:
         host: str = "127.0.0.1",
         port: int = 8765,
         access_token: str | None = None,
+        data_root: Path | None = None,
     ) -> None:
         if not web_backend_available():
             raise ConfigurationError(_INSTALL_HINT)
@@ -118,6 +194,7 @@ class DashboardServer:
         self._hub = hub
         self._host = host
         self._port = port
+        self._data_root = data_root
         # One token, minted per process. Printed once at startup; there is no
         # other way in, and it never persists to disk.
         self._token = access_token or secrets.token_urlsafe(24)
@@ -191,14 +268,85 @@ class DashboardServer:
             header = request.headers.get("authorization", "")
             if header.lower().startswith("bearer "):
                 return header[7:].strip()
-            return request.query_params.get("key")
+            return request.query_params.get("key") or request.cookies.get(_COOKIE)
 
         def guard(request: Request) -> JSONResponse | None:
             if self._authorised(bearer_token(request)):
                 return None
             return JSONResponse({"error": "unauthorised"}, status_code=401)
 
-        # ----------------------------------------------------------- the page
+        # ---------------------------------------------------------- the pages
+
+        def page_denied() -> Any:
+            return PlainTextResponse(
+                "Unauthorised.\n\n"
+                "This page needs the access link printed in the terminal "
+                "when Muharraqi started. It looks like:\n"
+                "    http://127.0.0.1:8765/dash?key=...\n"
+                "Open that once and every screen works from then on.\n",
+                status_code=401,
+            )
+
+        def serve_page(request: Request, filename: str, route: str) -> Any:
+            """One restored screen: key or cookie in, cookie refreshed out."""
+            if not (
+                self._authorised(request.query_params.get("key"))
+                or self._authorised(request.cookies.get(_COOKIE))
+            ):
+                return page_denied()
+            target = _STATIC_DIR / filename
+            if not target.is_file():
+                return PlainTextResponse(f"{filename} is missing", status_code=404)
+            html = target.read_text(encoding="utf-8")
+            # The pages substitute this placeholder into their own fetch and
+            # WebSocket calls; that is the contract they were written against.
+            html = html.replace("__TOKEN__", self._token)
+
+            if filename == "welcome.html":
+                # The splash was written against the old server's fixed
+                # address; point it at wherever the browser reached US.
+                netloc = request.url.netloc or f"{self._host}:{self._port}"
+                html = html.replace("localhost:8000", netloc)
+            if filename == "muharraqi_radar.html":
+                # Inline three.js so the HUD needs zero sub-requests and can
+                # never lose its 3D body to a missing vendor file.
+                vendor = _STATIC_DIR / "vendor" / "three.min.js"
+                if vendor.is_file():
+                    with contextlib.suppress(OSError):
+                        html = html.replace(
+                            '<script src="/static/vendor/three.min.js"></script>',
+                            "<script>\n" + vendor.read_text(encoding="utf-8") + "\n</script>",
+                        )
+            if filename == "brain_net.html":
+                # The network page merges this over its demo tree, so the
+                # rendered brain is the REAL codebase. "</" is escaped so no
+                # filename can terminate the script tag.
+                import json
+
+                tree = json.dumps(feeds.live_tree(self._data_root)["tree"])
+                inject = (
+                    "<script>window.__JARVIS_LIVE_TREE__="
+                    + tree.replace("</", "<\\/")
+                    + ";</script>"
+                )
+                html = (
+                    html.replace("<head>", "<head>" + inject, 1)
+                    if "<head>" in html
+                    else inject + html
+                )
+
+            if filename != "welcome.html":  # the splash redirects; no menu
+                overlay = _nav_overlay(route)
+                html = (
+                    html.replace("</body>", overlay + "</body>", 1)
+                    if "</body>" in html
+                    else html + overlay
+                )
+            response = HTMLResponse(html)
+            # The cookie is what lets the pages' plain links and bare data
+            # polls through the guard without a key in every URL.
+            response.set_cookie(_COOKIE, self._token, httponly=True, samesite="lax")
+            return response
 
         @app.get("/", response_class=HTMLResponse)
         async def root(request: Request) -> Any:
@@ -206,18 +354,15 @@ class DashboardServer:
 
         @app.get("/dash", response_class=HTMLResponse)
         async def dashboard(request: Request) -> Any:
-            if not self._authorised(request.query_params.get("key")):
-                return PlainTextResponse(
-                    "Unauthorised.\n\n"
-                    "This page needs the access link printed in the terminal "
-                    "when Muharraqi started. It looks like:\n"
-                    "    http://127.0.0.1:8765/dash?key=...\n",
-                    status_code=401,
-                )
-            html = _PAGE.read_text(encoding="utf-8")
-            # The page substitutes this placeholder into its own fetch and
-            # WebSocket calls; that is the contract it was written against.
-            return HTMLResponse(html.replace("__TOKEN__", self._token))
+            return serve_page(request, "dashboard.html", "/dash")
+
+        def _register_screen(route: str, filename: str) -> None:
+            @app.get(route, response_class=HTMLResponse)
+            async def screen(request: Request) -> Any:
+                return serve_page(request, filename, route)
+
+        for route, filename in _SCREENS.items():
+            _register_screen(route, filename)
 
         app.mount(
             "/static",
@@ -331,9 +476,9 @@ class DashboardServer:
             denied = guard(request)
             if denied is not None:
                 return denied
-            # The internal-monologue feed is a memory-layer feature; until that
-            # step lands this is honestly empty rather than invented.
-            return {"items": [], "counts": {}}
+            # Real events only - the failure ledger, the Claude job folders,
+            # the distilled episodes - never an invented monologue.
+            return feeds.selftalk_data(self._data_root)
 
         @app.get("/failures-data")
         async def failures(request: Request) -> Any:
@@ -342,6 +487,188 @@ class DashboardServer:
                 return denied
             items = _read_failure_ledger()
             return {"items": items, "counts": {"open": len(items), "total": len(items)}}
+
+        # ------------------------------------------- the restored boards' data
+
+        @app.get("/graph-data")
+        async def graph_data(request: Request) -> Any:
+            denied = guard(request)
+            if denied is not None:
+                return denied
+            return feeds.build_graph(hub.tool_names, self._data_root)
+
+        @app.get("/filetree-data")
+        async def filetree_data(request: Request) -> Any:
+            denied = guard(request)
+            if denied is not None:
+                return denied
+            return feeds.live_tree(self._data_root)
+
+        @app.get("/vault-data")
+        async def vault_data(request: Request) -> Any:
+            denied = guard(request)
+            if denied is not None:
+                return denied
+            return feeds.vault_data(self._data_root)
+
+        @app.get("/api/skills")
+        async def skills(request: Request) -> Any:
+            denied = guard(request)
+            if denied is not None:
+                return denied
+            return feeds.skills_data(self._data_root)
+
+        @app.get("/api/megarepo")
+        async def megarepo(request: Request) -> Any:
+            denied = guard(request)
+            if denied is not None:
+                return denied
+            return feeds.megarepo(self._data_root)
+
+        @app.post("/api/megarepo-merge")
+        async def megarepo_merge(request: Request) -> Any:
+            denied = guard(request)
+            if denied is not None:
+                return denied
+            # The index is assembled fresh on every read; "merging" is simply
+            # reporting the current truth.
+            merged = feeds.megarepo(self._data_root)
+            return {
+                "ok": True,
+                "unified_count": merged["unified_count"],
+                "by_kind": merged["by_kind"],
+            }
+
+        @app.get("/api/detail")
+        async def detail(request: Request) -> Any:
+            denied = guard(request)
+            if denied is not None:
+                return denied
+            return feeds.detail(
+                str(request.query_params.get("type", "")),
+                str(request.query_params.get("id", "")),
+                self._data_root,
+            )
+
+        @app.get("/api/brain-status")
+        async def brain_status(request: Request) -> Any:
+            denied = guard(request)
+            if denied is not None:
+                return denied
+            return feeds.brain_status(self._data_root)
+
+        @app.get("/api/claude-activity")
+        async def claude_activity(request: Request) -> Any:
+            denied = guard(request)
+            if denied is not None:
+                return denied
+            return feeds.claude_activity(self._data_root)
+
+        @app.post("/api/claude-report")
+        async def claude_report(request: Request) -> Any:
+            denied = guard(request)
+            if denied is not None:
+                return denied
+            handler = hub.on_claude_report
+            if handler is None:
+                return JSONResponse(
+                    {"ok": False, "error": "diagnosis is not wired"}, status_code=503
+                )
+            try:
+                job_id = await asyncio.get_running_loop().run_in_executor(None, handler)
+            except RuntimeError as exc:  # honest: e.g. Claude Code not installed
+                return {"ok": False, "error": str(exc)}
+            return {"ok": True, "started": True, "job": job_id}
+
+        @app.get("/api/last-answer")
+        async def last_answer(request: Request) -> Any:
+            denied = guard(request)
+            if denied is not None:
+                return denied
+            return feeds.last_answer(self._data_root)
+
+        @app.post("/api/push-answer")
+        async def push_answer(request: Request) -> Any:
+            denied = guard(request)
+            if denied is not None:
+                return denied
+            try:
+                body = await request.json()
+            except Exception:  # noqa: BLE001 - a bad body is a client error, not ours
+                body = {}
+            text = str(body.get("text", "")).strip()
+            if not text:
+                return JSONResponse({"ok": False, "error": "no text"}, status_code=400)
+            record = feeds.save_answer(
+                text, kind=str(body.get("kind", "answer")), root=self._data_root
+            )
+            hub.publish(
+                {"type": "answer", "text": record["text"], "kind": record["kind"]}
+            )
+            return {"ok": True}
+
+        @app.get("/terminals-data")
+        async def terminals_data(request: Request) -> Any:
+            denied = guard(request)
+            if denied is not None:
+                return denied
+            snapshot = hub.on_terminal_snapshot
+            board: dict[str, Any] = {"cap": 0, "count": 0, "groups": {}}
+            if snapshot is not None:
+                board = await asyncio.get_running_loop().run_in_executor(None, snapshot)
+            return {"terminals": board, "watches": []}
+
+        @app.post("/api/terminal")
+        async def terminal(request: Request) -> Any:
+            denied = guard(request)
+            if denied is not None:
+                return denied
+            handler = hub.on_terminal
+            if handler is None:
+                return JSONResponse(
+                    {"error": "the terminal board is not wired"}, status_code=503
+                )
+            try:
+                body = await request.json()
+            except Exception:  # noqa: BLE001 - a bad body is a client error, not ours
+                body = {}
+            result = await asyncio.get_running_loop().run_in_executor(
+                None, handler, dict(body)
+            )
+            return {"ok": True, "result": result}
+
+        @app.get("/radar-data")
+        async def radar_data(request: Request) -> Any:
+            denied = guard(request)
+            if denied is not None:
+                return denied
+            return feeds.radar_data()
+
+        @app.post("/api/radar-confirm")
+        async def radar_confirm(request: Request) -> Any:
+            denied = guard(request)
+            if denied is not None:
+                return denied
+            return {
+                "open_hud": False,
+                "error": "the spatial radar service is not built in this rebuild yet",
+            }
+
+        @app.post("/api/radar-transfer")
+        async def radar_transfer(request: Request) -> Any:
+            denied = guard(request)
+            if denied is not None:
+                return denied
+            return {
+                "ok": False,
+                "error": "device file transfer is not built in this rebuild yet",
+            }
+
+        @app.post("/api/welcome-done")
+        async def welcome_done(request: Request) -> Any:
+            # Unauthenticated on purpose: the splash posts it with no-cors, it
+            # carries no data, and it changes nothing.
+            return {"ok": True}
 
         @app.get("/healthz", response_class=PlainTextResponse)
         async def healthz() -> str:
@@ -352,7 +679,10 @@ class DashboardServer:
 
         @app.websocket("/ws")
         async def websocket_endpoint(websocket: WebSocket) -> None:
-            if not self._authorised(websocket.query_params.get("token")):
+            if not (
+                self._authorised(websocket.query_params.get("token"))
+                or self._authorised(websocket.cookies.get(_COOKIE))
+            ):
                 await websocket.close(code=4001)
                 return
             await websocket.accept()

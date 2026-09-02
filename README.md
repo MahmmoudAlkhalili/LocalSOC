@@ -50,7 +50,7 @@ against `SYSTEM_SPECIFICATION.md` as the source of truth.
 | Streaming speech playback with sub-slice interrupt | working | `kernel/playback.py` |
 | Barge-in: service-detected interruption silences queued speech | working | engine `Interrupted` handler |
 | Manual interrupt on demand (API / code) | working | `engine.interrupt()` |
-| Live transcripts of **both** sides | working | Gemini adapter → `Presenter` port |
+| Live transcripts of **both** sides, coalesced into one growing message per turn | working | Gemini adapter (streams word-by-word) → engine coalescer → `Presenter.transcript_delta` (dashboard grows one bubble; console/journal keep the finished line) |
 | Function calling / tool use, run concurrently, under timeouts | working | `kernel/dispatcher.py` |
 | Auto-reconnect with exponential backoff + jitter | working | `kernel/backoff.py` |
 | Session resumption across drops (conversation survives) | working | `SessionResumptionUpdate` |
@@ -224,7 +224,7 @@ with no base class and no registration step:
 | `RealtimeSession` | `send_audio`, `end_audio_turn`, `send_text`, `send_tool_results`, `events()` |
 | `AudioSource` | `.format`, `stream()` → async iterator of PCM chunks |
 | `AudioSink` | `.format`, `open()`, `write(pcm)` |
-| `Presenter` | `state_changed`, `user_said`, `assistant_said`, `tool_started`, `tool_finished`, `notice`, `problem` |
+| `Presenter` | `state_changed`, `user_said`, `assistant_said`, `transcript_delta`, `tool_started`, `tool_finished`, `notice`, `problem` |
 | `Clock` | `monotonic()`, `sleep()` — injectable so no test ever really sleeps |
 
 Because the kernel talks only to these, the entire conversation loop is driven
@@ -466,6 +466,7 @@ not an import inside a tool body.
 | `file_controller` | list/read/write/create/delete/move/copy/rename; delete & overwrite need `confirm=true` |
 | `computer_settings` | Volume (pycaw), brightness (SBC), Wi-Fi (netsh), lock; each degrades per-capability |
 | `computer_control` | Blind keyboard/mouse: type, hotkey, press, click, scroll (pyautogui) |
+| `computer_use` | SIGHTED desktop operator: OpenAI's GA computer-use integration (`gpt-5.6` + the `computer` tool) screenshots the screen and clicks/types/scrolls in a loop until a whole desktop task is done (`operator` extra + `OPENAI_API_KEY`). Answers **at once** and works in the background, narrating working turns and speaking the outcome as `[SYSTEM_ALERT]`s — no minutes of silence, and the report survives a push-to-talk session idling out mid-run. One run at a time. Desktop only — web tasks stay on `browser_control`. Corner failsafe aborts; service safety checks stop the run unless the user confirmed. The old `computer-use-preview` model was retired 2026-07-23; if OpenAI renames again, the tool says so instead of reading a 404 aloud |
 | `multi_terminal` | Named background jobs: start/read/list/stop; shares terminal's refusal list |
 | `screen_process` | Screenshot → Gemini vision; "read the error on my screen" |
 | `youtube_video` | Play/search/trending via browser; honest that summarize isn't built |
@@ -576,13 +577,19 @@ against the disk.
 `--dashboard` serves the visual face at `http://127.0.0.1:8765`. The exact link,
 including an access key minted for that run, is printed at startup.
 
-**Every route requires that key** — the page, the API and the WebSocket alike.
+**Every route requires that key** — the pages, the API and the WebSocket alike.
 This is a deliberate departure from the previous implementation, which handed a
 full-privilege token to anyone who could load the page. The token is
 `secrets.token_urlsafe(24)`, minted per process, never persisted to disk, and
 compared with `secrets.compare_digest` so a check cannot leak its prefix. Supply
 it as `?key=` (page and API), `Authorization: Bearer …` (API), or `?token=`
 (socket).
+
+The first page opened with the key also sets a **session cookie** carrying it,
+and every guard accepts that cookie too. That is what lets the restored
+screens' plain links (`/core`, `/vault`, …) and bare data polls work without a
+key in every URL — one keyed visit unlocks the whole set for that browser,
+while a visitor with neither key nor cookie still gets 401 everywhere.
 
 `--dashboard-host 0.0.0.0` reaches it from a phone on the same network; the LAN
 URL is printed too, and the key is still required.
@@ -597,9 +604,38 @@ URL is printed too, and the key is still required.
 | `POST /api/interrupt` | key/bearer | Silence the assistant; returns how many slices were dropped |
 | `POST /api/mute` | key/bearer | Toggle the local microphone; returns the resulting `muted` state |
 | `GET /sysinfo` | key/bearer | OS, uptime, connected clients, plus CPU/mem/procs when `psutil` is installed |
-| `GET /selftalk-data` | key/bearer | `{"items": [], "counts": {}}` — honestly empty until the memory layer lands |
-| `GET /failures-data` | key/bearer | Honestly empty, same reason |
+| `GET /selftalk-data` | key/bearer/cookie | Real events only: the failure ledger, the Claude job folders, distilled episodes — never an invented monologue |
+| `GET /failures-data` | key/bearer/cookie | The failure ledger as JSON |
 | `GET /healthz` | **none** | Liveness only; reveals nothing else |
+
+### The screens
+
+The screens from the previous project are back — thirteen restored alongside
+the main dashboard, served byte-for-byte from `static/` with the token
+substituted at serve time, plus a small floating menu injected into every page
+for switching between them. (The old `login`/`app` pair stayed behind: their
+device-login stack is what the single-token model replaced.)
+
+| Route | Screen | Fed by |
+| --- | --- | --- |
+| `/dash` | The main dashboard: chat, mic, thinking panel | the WebSocket + `/api/*` |
+| `/hub` | The unified command hub | most data endpoints below |
+| `/live` | Live mind & Claude activity | `/selftalk-data`, `/api/brain-status`, `/api/claude-activity` |
+| `/answer` | Fullscreen latest answer | `/api/last-answer` (falls back to the journal's last spoken line) |
+| `/core`, `/neural`, `/mesh` | Animated visual faces | the WebSocket (state), or nothing |
+| `/graph` | The knowledge graph | `/graph-data` — real tools, facts, vault notes, capabilities |
+| `/network`, `/2brain` | The codebase as a neural network | the REAL source tree, injected at serve time + `/filetree-data` |
+| `/mind` | The 3D three-brain core | `/selftalk-data` |
+| `/terminals` | The background-jobs board | `/terminals-data` + `POST /api/terminal` (wired to `multi_terminal`) |
+| `/vault` | Learned capabilities & lessons | `/vault-data` |
+| `/radar` | The spatial-radar HUD | `/radar-data` — which **honestly reports the radar service is not built here**; the HUD renders empty rather than inventing devices |
+| `/welcome` | The launch splash | redirects to `/dash` on this server |
+
+The hub's one-click *Claude diagnosis* button (`POST /api/claude-report`)
+starts a **read-only** delegation brief — assess, never edit — whose SUMMARY
+lands on the answer screen. Data the rebuild does not have (the brain bridge,
+device transfer) answers with an honest empty or a plain "not built yet",
+never with fabricated content.
 
 ### Press-to-talk voice messages
 
@@ -804,6 +840,7 @@ Every third-party package belongs to an adapter and is therefore optional.
 | `control` | `pyautogui`, `pillow`, `pycaw`, `comtypes`, `screen-brightness-control` | Desktop control: `computer_control`, `computer_settings`, `screen_process` capture, `manage_monitor` brightness |
 | `files` | `pypdf>=4.0`, `python-docx>=1.1`, `openpyxl>=3.1` | Document reading in `file_processor` |
 | `browser` | `playwright>=1.40` (then once: `playwright install chromium`) | `browser_control` |
+| `operator` | `openai>=1.68`, `pyautogui`, `pillow`, `pyperclip` | The `computer_use` sighted desktop operator |
 | `video` | `yt-dlp>=2024.4` | Non-YouTube video links in `video_understand` (YouTube needs nothing extra) |
 | `dev` | `pytest>=8.0`, `ruff>=0.5`, `mypy>=1.10` | Tests, lint, type-check |
 
@@ -888,7 +925,6 @@ Stated plainly, because the code refuses to fake any of them:
 | --- | --- |
 | Anti-self-talk stack | `/selftalk-data` returns `{"items": [], "counts": {}}` (the engine's microphone gate exists; the dashboard feed does not) |
 | Local brain council | Not started; `deep_think` and `send_message` skipped by choice for now |
-| Partial (non-final) transcripts | Received and ignored by the engine's catch-all `case _` |
 | Self-development verification | `self_develop`/`self_expand`/`self_heal` now delegate to Claude Code, whose brief requires the full gate (pytest, ruff, mypy) to be green before it reports; محرقي speaks Claude's own `SUMMARY:` line and restarts only after a clean spine check |
 
 Closed since this list was written: the failure journal (`failure_report` feeds

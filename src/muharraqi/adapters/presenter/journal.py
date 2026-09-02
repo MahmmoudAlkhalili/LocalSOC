@@ -38,6 +38,13 @@ class JournalPresenter:
         with contextlib.suppress(Exception):
             journal.append_line("muharraqi", text, root=self._root)
 
+    def transcript_delta(self, speaker: str, text: str) -> None:
+        # Memory records finished turns, never the word-by-word growth: one
+        # entry per turn arrives through assistant_said / user_said. (Before
+        # coalescing, every streamed word was journalled as its own line -
+        # that is the pollution this replaces.)
+        pass
+
     def tool_started(self, name: str) -> None:
         pass
 

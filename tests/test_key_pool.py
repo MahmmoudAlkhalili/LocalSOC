@@ -10,6 +10,15 @@ import pytest
 from muharraqi.config import keys as keys_module
 from muharraqi.tools import api_pool
 
+
+@pytest.fixture(autouse=True)
+def _isolated_state(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """generate_text records which provider answered (for the dashboard);
+    a test's fake success must write that into a scratch root, never the
+    real data/ directory."""
+    monkeypatch.setenv("MUHARRAQI_DATA_DIR", str(tmp_path))
+
+
 # ── key discovery ────────────────────────────────────────────────────────────
 
 

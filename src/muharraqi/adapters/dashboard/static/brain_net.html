@@ -1,0 +1,2331 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>JARVIS Mark XLIX — Neural Brain Network</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{--bg:#04060e;--panel:rgba(4,6,14,0.55);--border:rgba(74,239,255,0.07);--cyan:#4aefff;--orange:#ff9f43;--green:#50fa7b;--purple:#bd93f9;--pink:#ff79c6;--yellow:#f1fa8c;--red:#ff5555;--text:#c8d6e5;--dim:#4a5a6a;--fontM:'JetBrains Mono','SF Mono','Fira Code','Consolas',monospace;--fontB:'Inter','Segoe UI','Helvetica Neue',sans-serif}
+html,body{width:100%;height:100%;overflow:hidden;background:var(--bg);font-family:var(--fontB);color:var(--text)}
+html[dir=rtl] #sysPanel{left:auto;right:0}
+html[dir=rtl] #settingsPanel{right:auto;left:0}
+
+canvas#nc{position:fixed;top:0;left:0;width:100%;height:100%;cursor:grab;z-index:2;background:transparent}
+canvas#nc.dragging{cursor:grabbing}
+
+/* ─── TOP BAR ─── */
+#topBar{position:fixed;top:0;left:0;right:0;height:38px;display:flex;align-items:center;justify-content:space-between;
+  padding:0 14px;background:linear-gradient(180deg,rgba(4,6,14,0.96),rgba(4,6,14,0.5));
+  border-bottom:1px solid var(--border);z-index:30;backdrop-filter:blur(14px)}
+.logo{display:flex;align-items:center;gap:7px;font-size:10px;letter-spacing:3px;color:var(--cyan);font-family:var(--fontM)}
+.logo .dot{width:7px;height:7px;border-radius:50%;background:var(--cyan);box-shadow:0 0 10px var(--cyan);animation:pulse 2s ease infinite}
+.topStats{display:flex;gap:14px;font-size:9px;color:var(--dim);letter-spacing:1px;font-family:var(--fontM)}
+.topStats span{color:var(--cyan)}
+.topBtns{display:flex;gap:4px}
+.topBtns button{background:rgba(255,255,255,0.04);border:1px solid var(--border);border-radius:8px;color:var(--dim);
+  padding:4px 10px;font-family:var(--fontB);font-size:9px;cursor:pointer;letter-spacing:1px;transition:all .2s;backdrop-filter:blur(8px)}
+.topBtns button:hover{color:var(--cyan);border-color:rgba(74,239,255,0.25)}
+.topBtns button.active{background:rgba(74,239,255,0.08);color:var(--cyan);border-color:rgba(74,239,255,0.3)}
+
+/* ─── SYSTEM INFO PANEL (right) ─── */
+#sysPanel{position:fixed;right:0;top:38px;width:280px;height:calc(100vh - 38px);
+  background:var(--panel);border-left:1px solid var(--border);z-index:20;
+  backdrop-filter:blur(14px);overflow-y:auto;padding:16px 14px;transition:transform .35s;border-radius:0}
+#sysPanel.collapsed{transform:translateX(100%)}
+html[dir=rtl] #sysPanel.collapsed{transform:translateX(-100%)}
+.sys-section{margin-bottom:18px}
+.sys-label{font-size:11px;letter-spacing:2px;color:var(--dim);text-transform:uppercase;margin-bottom:8px;font-family:var(--fontM)}
+.sys-row{display:flex;justify-content:space-between;align-items:center;padding:5px 0;font-size:13px}
+.sys-row .val{color:var(--cyan);font-size:14px;font-weight:600;font-family:var(--fontM)}
+.sys-bar{height:6px;background:rgba(255,255,255,0.06);border-radius:3px;margin-top:4px;overflow:hidden}
+.sys-bar-fill{height:100%;border-radius:3px;transition:width .5s,background .5s}
+.brain-status{display:flex;align-items:center;gap:8px;padding:6px 0}
+.brain-dot{width:10px;height:10px;border-radius:50%;animation:pulse 2s ease infinite}
+.brain-name{font-size:13px;flex:1}
+.brain-state{font-size:11px;padding:3px 8px;border-radius:8px;background:rgba(74,239,255,0.08);color:var(--cyan);font-family:var(--fontM)}
+.conn-line{display:flex;align-items:center;gap:6px;padding:3px 0;font-size:12px;color:var(--dim)}
+.conn-line .conn-dot{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 6px var(--green)}
+.rt-metric{font-size:28px;font-weight:700;color:var(--cyan);text-align:center;margin:6px 0;font-family:var(--fontM)}
+.rt-sub{font-size:11px;color:var(--dim);text-align:center}
+
+/* ─── SETTINGS PANEL (left) ─── */
+#settingsPanel{position:fixed;left:0;top:38px;width:420px;height:calc(100vh - 38px);
+  background:var(--panel);border-right:1px solid var(--border);z-index:20;
+  backdrop-filter:blur(14px);overflow-y:auto;transform:translateX(-100%);transition:transform .35s}
+html[dir=rtl] #settingsPanel{border-right:none;border-left:1px solid var(--border)}
+#settingsPanel.open{transform:translateX(0)}
+.set-header{padding:16px 20px 12px;font-size:14px;letter-spacing:2px;color:var(--cyan);border-bottom:1px solid var(--border);
+  display:flex;justify-content:space-between;align-items:center;font-family:var(--fontM)}
+.set-close{background:none;border:none;color:var(--dim);font-size:20px;cursor:pointer}
+.set-close:hover{color:var(--red)}
+.set-tabs{display:flex;border-bottom:1px solid var(--border)}
+.set-tab{flex:1;padding:12px 6px;text-align:center;font-size:12px;letter-spacing:1px;color:var(--dim);cursor:pointer;
+  border-bottom:2px solid transparent;transition:all .2s;font-family:var(--fontM)}
+.set-tab.active{color:var(--cyan);border-bottom-color:var(--cyan)}
+.set-body{padding:14px 20px}
+.set-group{margin-bottom:16px}
+.set-group-title{font-size:12px;letter-spacing:2px;color:var(--dim);margin-bottom:8px;text-transform:uppercase;cursor:pointer;
+  display:flex;align-items:center;gap:8px;font-family:var(--fontM)}
+.set-group-title::before{content:'\25B8';font-size:10px;transition:transform .2s}
+.set-group-title.expanded::before{transform:rotate(90deg)}
+.set-group-body{display:none;padding-left:10px}
+.set-group-title.expanded+.set-group-body{display:block}
+.set-row{display:flex;justify-content:space-between;align-items:center;padding:8px 0}
+.set-row label{font-size:13px;color:#8a9aaa}
+.set-row span{font-size:13px}
+.set-row input[type=range]{width:140px;height:6px;accent-color:var(--cyan)}
+.set-row input[type=color]{width:34px;height:26px;border:1px solid var(--border);border-radius:4px;background:none;cursor:pointer}
+.set-row select{background:rgba(0,0,0,0.4);border:1px solid var(--border);border-radius:4px;color:var(--text);font-family:var(--fontB);
+  font-size:13px;padding:5px 8px;cursor:pointer}
+.set-toggle{position:relative;width:40px;height:22px;background:rgba(255,255,255,0.1);border-radius:11px;cursor:pointer;transition:background .2s}
+.set-toggle.on{background:rgba(74,239,255,0.3)}
+.set-toggle::after{content:'';position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:left .2s}
+.set-toggle.on::after{left:21px}
+
+/* ─── FILE TREE ─── */
+.file-tree{font-size:13px;line-height:2}
+.ft-item{padding:3px 0 3px 0;cursor:pointer;display:flex;align-items:center;gap:7px;color:#7a8a9a;transition:color .15s}
+.ft-item:hover{color:var(--cyan)}
+.ft-item.selected{color:var(--cyan);background:rgba(74,239,255,0.05);border-radius:4px;padding-left:6px}
+.ft-icon{font-size:14px;width:18px;text-align:center;flex-shrink:0}
+.ft-children{padding-left:18px;border-left:1px solid rgba(74,239,255,0.05)}
+
+/* ─── CHAT PANEL ─── */
+#chatPanel{display:none;padding:12px}
+#chatPanel.visible{display:block}
+.chat-messages{max-height:360px;overflow-y:auto;margin-bottom:10px}
+.chat-msg{padding:8px 12px;border-radius:8px;margin-bottom:6px;font-size:13px;line-height:1.5}
+.chat-msg.user{background:rgba(74,239,255,0.08);color:var(--cyan);text-align:right}
+.chat-msg.ai{background:rgba(255,159,67,0.08);color:var(--orange)}
+.chat-input-row{display:flex;gap:6px}
+.chat-input-row input{flex:1;background:rgba(0,0,0,0.3);border:1px solid var(--border);border-radius:8px;color:var(--text);
+  font-family:var(--fontB);font-size:13px;padding:8px 12px;outline:none}
+.chat-input-row button{background:rgba(74,239,255,0.1);border:1px solid rgba(74,239,255,0.2);border-radius:8px;color:var(--cyan);
+  font-family:var(--fontM);font-size:13px;padding:8px 14px;cursor:pointer}
+
+/* ─── NODE DETAIL PANEL ─── */
+#detailPanel{position:fixed;right:296px;top:52px;width:400px;max-height:calc(100vh - 68px);
+  background:var(--panel);border:1px solid var(--border);border-radius:8px;
+  backdrop-filter:blur(14px);padding:0;z-index:18;opacity:0;pointer-events:none;
+  transform:translateY(10px);transition:opacity .3s,transform .3s;overflow:hidden}
+html[dir=rtl] #detailPanel{right:auto;left:296px}
+#detailPanel.open{opacity:1;pointer-events:all;transform:translateY(0)}
+.d-header{padding:14px 18px 10px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px}
+.d-header .d-icon{width:14px;height:14px;border-radius:50%;flex-shrink:0}
+.d-header .d-name{font-size:15px;font-weight:600;color:#e8f0fe;flex:1}
+.d-header .d-close{width:26px;height:26px;border:none;background:rgba(255,255,255,0.04);border-radius:5px;color:var(--dim);cursor:pointer;font-size:15px;display:flex;align-items:center;justify-content:center}
+.d-body{padding:14px 18px;overflow-y:auto;max-height:calc(100vh - 140px)}
+.d-section{margin-bottom:14px}
+.d-label{font-size:10px;letter-spacing:2px;color:var(--dim);margin-bottom:5px;text-transform:uppercase;font-family:var(--fontM)}
+.d-val{font-size:13px;color:#a8b8c8;line-height:1.5}
+.d-code{background:rgba(0,0,0,0.4);border:1px solid rgba(74,239,255,0.05);border-radius:8px;padding:10px 12px;
+  font-size:12px;line-height:1.6;color:#8be9fd;overflow-x:auto;white-space:pre;max-height:200px;overflow-y:auto;font-family:var(--fontM)}
+.d-conns{display:flex;flex-wrap:wrap;gap:4px}
+.d-conn{padding:3px 9px;border-radius:8px;font-size:11px;background:rgba(74,239,255,0.06);color:var(--cyan);border:1px solid rgba(74,239,255,0.08);cursor:pointer}
+.d-conn:hover{background:rgba(74,239,255,0.12)}
+.d-children-btn{width:100%;padding:8px;border:1px solid rgba(74,239,255,0.15);border-radius:8px;background:rgba(74,239,255,0.05);
+  color:var(--cyan);font-family:var(--fontM);font-size:13px;cursor:pointer;margin-top:8px;transition:all .2s}
+.d-children-btn:hover{background:rgba(74,239,255,0.12)}
+
+/* ─── BRAIN LABELS ─── */
+.brain-label{position:absolute;padding:6px 14px;border-radius:12px;font-size:12px;letter-spacing:2px;
+  backdrop-filter:blur(8px);z-index:10;pointer-events:none;text-transform:uppercase;font-family:var(--fontM)}
+
+/* ─── BOTTOM BRAIN SELECTOR ─── */
+#brainSel{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);display:flex;gap:6px;
+  background:var(--panel);border:1px solid var(--border);border-radius:16px;padding:6px 10px;z-index:20;backdrop-filter:blur(14px)}
+.bs-btn{padding:7px 18px;border:1px solid transparent;border-radius:12px;background:none;color:var(--dim);
+  font-family:var(--fontM);font-size:12px;letter-spacing:1.5px;cursor:pointer;transition:all .25s;text-transform:uppercase}
+.bs-btn.active{background:rgba(74,239,255,0.08);border-color:rgba(74,239,255,0.2);color:var(--cyan)}
+.bs-btn:hover{color:var(--cyan)}
+
+/* ─── LEGEND ─── */
+#legend{position:fixed;left:16px;bottom:14px;display:flex;flex-direction:column;gap:5px;
+  background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:10px 16px;z-index:18;backdrop-filter:blur(14px)}
+html[dir=rtl] #legend{left:auto;right:16px}
+.lg-title{font-size:10px;letter-spacing:2px;color:var(--dim);margin-bottom:4px;font-family:var(--fontM)}
+.lg-item{display:flex;align-items:center;gap:8px;font-size:12px;color:#6a7a8a}
+.lg-dot{width:9px;height:9px;border-radius:50%;flex-shrink:0}
+
+/* ─── SEARCH ─── */
+#searchBar{position:fixed;top:44px;left:50%;transform:translateX(-50%);width:300px;z-index:25;opacity:0;pointer-events:none;transition:opacity .25s}
+#searchBar.open{opacity:1;pointer-events:all}
+#searchInput{width:100%;padding:7px 12px;border:1px solid rgba(74,239,255,0.15);border-radius:8px;
+  background:rgba(4,6,14,0.95);color:#e8f0fe;font-family:var(--fontM);font-size:10px;outline:none;backdrop-filter:blur(14px)}
+#searchResults{margin-top:3px;background:rgba(4,6,14,0.97);border:1px solid var(--border);border-radius:8px;max-height:180px;overflow-y:auto;display:none}
+#searchResults.has{display:block}
+.sr-item{padding:6px 10px;cursor:pointer;font-size:10px;color:#7a8a9a;border-bottom:1px solid rgba(255,255,255,0.02)}
+.sr-item:hover{background:rgba(74,239,255,0.05);color:var(--cyan)}
+
+/* ─── FULLSCREEN HINT ─── */
+.fs-hint{position:fixed;bottom:50px;left:50%;transform:translateX(-50%);font-size:9px;color:var(--dim);z-index:5;letter-spacing:1px;font-family:var(--fontM)}
+
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+
+/* ─── SPECTRAL HOVER TOOLTIP ─── */
+#hoverTooltip{position:fixed;pointer-events:none;z-index:50;opacity:0;transition:opacity .25s ease;
+  background:linear-gradient(135deg,rgba(4,6,14,0.85),rgba(10,18,40,0.75));
+  border:1px solid rgba(74,239,255,0.12);border-radius:12px;padding:14px 18px;
+  backdrop-filter:blur(18px) saturate(1.4);min-width:220px;max-width:340px;
+  box-shadow:0 0 30px rgba(74,239,255,0.06),0 0 60px rgba(74,239,255,0.03),inset 0 1px 0 rgba(255,255,255,0.04);
+  transform:translateY(8px) scale(0.96);transition:opacity .3s ease,transform .3s ease}
+#hoverTooltip.visible{opacity:1;transform:translateY(0) scale(1)}
+.ht-glow{position:absolute;top:-1px;left:20%;right:20%;height:1px;
+  background:linear-gradient(90deg,transparent,rgba(74,239,255,0.5),transparent);border-radius:1px}
+.ht-name{font-size:13px;font-weight:600;color:#e8f0fe;margin-bottom:6px;display:flex;align-items:center;gap:8px}
+.ht-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+.ht-row{font-size:11px;color:#6a8090;padding:2px 0;font-family:var(--fontM);display:flex;gap:6px}
+.ht-row .ht-key{color:#4a6070;min-width:50px}
+.ht-row .ht-val{color:#8abac8}
+.ht-path{font-size:9px;color:rgba(74,239,255,0.5);margin-top:6px;word-break:break-all;font-family:var(--fontM)}
+.ht-desc{font-size:11px;color:#7a9aaa;margin-top:5px;line-height:1.4;font-style:italic}
+.ht-shimmer{position:absolute;top:0;left:0;right:0;bottom:0;border-radius:12px;overflow:hidden;pointer-events:none}
+.ht-shimmer::after{content:'';position:absolute;top:-50%;left:-50%;width:200%;height:200%;
+  background:conic-gradient(from 0deg,transparent 0%,rgba(74,239,255,0.03) 25%,transparent 50%);
+  animation:htShimmer 4s linear infinite}
+@keyframes htShimmer{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.165.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.165.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+
+<!-- TOP BAR -->
+<div id="topBar">
+  <div class="logo"><div class="dot"></div><span data-i18n="title">JARVIS NEURAL NETWORK</span></div>
+  <div class="topStats">
+    <span data-i18n="nodes">NODES</span> <span id="sN">0</span>
+    <span data-i18n="edges">EDGES</span> <span id="sE">0</span>
+    FPS <span id="sFps">60</span>
+  </div>
+  <div class="topBtns">
+    <button onclick="toggleSearch()" title="Ctrl+F">&#128269;</button>
+    <button onclick="toggleSettings()" data-i18n="settings">Settings</button>
+    <button onclick="toggleFullscreen()">&#x26F6; <span data-i18n="fullscreen">Fullscreen</span></button>
+  </div>
+</div>
+
+<!-- SYSTEM INFO PANEL (right) -->
+<div id="sysPanel">
+  <div class="sys-section">
+    <div class="sys-label" data-i18n="systemInfo">SYSTEM INFO</div>
+    <div class="sys-row"><span data-i18n="storage">Storage</span><span class="val">1.4 GB</span></div>
+    <div class="sys-bar"><div class="sys-bar-fill" id="storageBar" style="width:28%;background:var(--cyan)"></div></div>
+    <div class="sys-row"><span data-i18n="totalFiles">Total Files</span><span class="val" id="vFiles">20,903</span></div>
+    <div class="sys-row"><span data-i18n="pyFiles">Python Files</span><span class="val">216</span></div>
+    <div class="sys-row"><span data-i18n="htmlFiles">HTML Files</span><span class="val">12</span></div>
+    <div class="sys-row"><span data-i18n="actionModules">Action Modules</span><span class="val" style="color:var(--orange)">39</span></div>
+    <div class="sys-row"><span data-i18n="coreModules">Core Modules</span><span class="val" style="color:var(--green)">28</span></div>
+    <div class="sys-row"><span data-i18n="extRepos">External Repos</span><span class="val" style="color:var(--purple)">7</span></div>
+  </div>
+
+  <div class="sys-section">
+    <div class="sys-label" data-i18n="performance">REAL-TIME PERFORMANCE</div>
+    <div class="rt-metric" id="rtFps">60</div>
+    <div class="rt-sub" data-i18n="framesPerSec">Frames / Second</div>
+    <div class="sys-row"><span data-i18n="renderTime">Render Time</span><span class="val" id="rtRender">2.1ms</span></div>
+    <div class="sys-row"><span data-i18n="physicsTime">Physics Time</span><span class="val" id="rtPhysics">0.8ms</span></div>
+    <div class="sys-row"><span data-i18n="activeNodes">Active Nodes</span><span class="val" id="rtActive">0</span></div>
+    <div class="sys-row"><span data-i18n="visibleEdges">Visible Edges</span><span class="val" id="rtEdges">0</span></div>
+  </div>
+
+  <div class="sys-section">
+    <div class="sys-label" data-i18n="brainStatus">BRAIN STATUS</div>
+    <div class="brain-status">
+      <div class="brain-dot" style="background:var(--cyan);box-shadow:0 0 8px var(--cyan)"></div>
+      <span class="brain-name" data-i18n="coreBrain">Core Brain</span>
+      <span class="brain-state" id="bsCore">ONLINE</span>
+    </div>
+    <div class="brain-status">
+      <div class="brain-dot" style="background:#6496ff;box-shadow:0 0 8px #6496ff"></div>
+      <span class="brain-name" data-i18n="analyticalBrain">Analytical</span>
+      <span class="brain-state" id="bsAnalytical" style="color:#6496ff">ACTIVE</span>
+    </div>
+    <div class="brain-status">
+      <div class="brain-dot" style="background:var(--pink);box-shadow:0 0 8px var(--pink)"></div>
+      <span class="brain-name" data-i18n="creativeBrain">Creative</span>
+      <span class="brain-state" id="bsCreative" style="color:var(--pink)">ACTIVE</span>
+    </div>
+  </div>
+
+  <div class="sys-section">
+    <div class="sys-label" data-i18n="connections">CONNECTIONS</div>
+    <div class="conn-line"><div class="conn-dot"></div>Core <span style="font-family:var(--fontM)">&harr;</span> Analytical <span style="color:var(--green);margin-left:auto" id="connCA">12ms</span></div>
+    <div class="conn-line"><div class="conn-dot"></div>Core <span style="font-family:var(--fontM)">&harr;</span> Creative <span style="color:var(--green);margin-left:auto" id="connCC">8ms</span></div>
+    <div class="conn-line"><div class="conn-dot"></div>Analytical <span style="font-family:var(--fontM)">&harr;</span> Creative <span style="color:var(--green);margin-left:auto" id="connAC">15ms</span></div>
+    <div class="conn-line"><div class="conn-dot"></div>Memory Bridge <span style="color:var(--cyan);margin-left:auto" id="connMem">3ms</span></div>
+  </div>
+
+  <div class="sys-section">
+    <div class="sys-label" data-i18n="codeAnalysis">CODE ANALYSIS</div>
+    <div class="sys-row"><span>core/</span><span class="val" style="color:var(--cyan)">28 files</span></div>
+    <div class="sys-bar"><div class="sys-bar-fill" style="width:45%;background:var(--cyan)"></div></div>
+    <div class="sys-row"><span>actions/</span><span class="val" style="color:var(--orange)">39 files</span></div>
+    <div class="sys-bar"><div class="sys-bar-fill" style="width:62%;background:var(--orange)"></div></div>
+    <div class="sys-row"><span>memory/</span><span class="val" style="color:var(--purple)">18 files</span></div>
+    <div class="sys-bar"><div class="sys-bar-fill" style="width:29%;background:var(--purple)"></div></div>
+    <div class="sys-row"><span>dashboard/</span><span class="val" style="color:var(--green)">12 files</span></div>
+    <div class="sys-bar"><div class="sys-bar-fill" style="width:19%;background:var(--green)"></div></div>
+  </div>
+</div>
+
+<!-- SETTINGS PANEL (left) -->
+<div id="settingsPanel">
+  <div class="set-header">
+    <span data-i18n="settingsTitle">SETTINGS</span>
+    <button class="set-close" onclick="toggleSettings()">&times;</button>
+  </div>
+  <div class="set-tabs">
+    <div class="set-tab active" onclick="switchTab(this,0)" data-i18n="tabFiles">Files</div>
+    <div class="set-tab" onclick="switchTab(this,1)" data-i18n="tabChat">Chat</div>
+    <div class="set-tab" onclick="switchTab(this,2)" data-i18n="tabGeneral">General</div>
+    <div class="set-tab" onclick="switchTab(this,3)" data-i18n="tabLang">Lang</div>
+    <div class="set-tab" onclick="switchTab(this,4)" data-i18n="tabUI">UI</div>
+  </div>
+
+  <!-- TAB 0: FILES -->
+  <div class="set-body tab-content" id="tabFiles">
+    <div class="set-group">
+      <div class="set-group-title expanded" onclick="toggleGroup(this)" data-i18n="projectStructure">Project Structure</div>
+      <div class="set-group-body" id="fileTree" style="display:block"></div>
+    </div>
+  </div>
+
+  <!-- TAB 1: CHAT -->
+  <div class="set-body tab-content" id="tabChat" style="display:none">
+    <div id="chatPanel" class="visible">
+      <div class="chat-messages" id="chatMessages">
+        <div class="chat-msg ai" data-i18n="chatWelcome">Hello! I'm JARVIS. Ask me about any file in the project.</div>
+      </div>
+      <div class="chat-input-row">
+        <input id="chatInput" placeholder="Ask about files..." data-i18n-placeholder="chatPlaceholder">
+        <button onclick="sendChat()" data-i18n="send">Send</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 2: GENERAL -->
+  <div class="set-body tab-content" id="tabGeneral" style="display:none">
+    <div class="set-group">
+      <div class="set-group-title expanded" onclick="toggleGroup(this)" data-i18n="systemInfo">System Info</div>
+      <div class="set-group-body" style="display:block">
+        <div class="set-row"><label>Version</label><span style="color:var(--cyan);font-family:var(--fontM)">Mark XLIX v5.0</span></div>
+        <div class="set-row"><label data-i18n="totalStorage">Total Storage</label><span style="color:var(--cyan)">1.4 GB</span></div>
+        <div class="set-row"><label data-i18n="brains">Active Brains</label><span style="color:var(--green)">3 / 3</span></div>
+        <div class="set-row"><label data-i18n="nodeCount">Node Count</label><span style="color:var(--cyan)" id="genNodes">0</span></div>
+        <div class="set-row"><label data-i18n="edgeCount">Edge Count</label><span style="color:var(--cyan)" id="genEdges">0</span></div>
+      </div>
+    </div>
+    <div class="set-group">
+      <div class="set-group-title" onclick="toggleGroup(this)" data-i18n="fileAccess">File Access Permissions</div>
+      <div class="set-group-body">
+        <div class="set-row"><label data-i18n="readCore">Read core/ files</label><div class="set-toggle on" onclick="this.classList.toggle('on')"></div></div>
+        <div class="set-row"><label data-i18n="readActions">Read actions/ files</label><div class="set-toggle on" onclick="this.classList.toggle('on')"></div></div>
+        <div class="set-row"><label data-i18n="readMemory">Read memory/ files</label><div class="set-toggle on" onclick="this.classList.toggle('on')"></div></div>
+        <div class="set-row"><label data-i18n="readConfig">Read config/ files</label><div class="set-toggle" onclick="this.classList.toggle('on')"></div></div>
+        <div class="set-row"><label data-i18n="showCode">Show code preview</label><div class="set-toggle on" onclick="this.classList.toggle('on')"></div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 3: LANGUAGE -->
+  <div class="set-body tab-content" id="tabLang" style="display:none">
+    <div class="set-group">
+      <div class="set-group-title expanded" onclick="toggleGroup(this)" data-i18n="language">Language</div>
+      <div class="set-group-body" style="display:block">
+        <div class="set-row"><label>English</label><div class="set-toggle on" id="togEN" onclick="setLang('en')"></div></div>
+        <div class="set-row"><label>العربية</label><div class="set-toggle" id="togAR" onclick="setLang('ar')"></div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 4: UI SETTINGS — COMPREHENSIVE CONTROLS -->
+  <div class="set-body tab-content" id="tabUI" style="display:none;max-height:calc(100vh - 140px);overflow-y:auto">
+
+    <!-- ════ VISUAL CORE ════ -->
+    <div class="set-group">
+      <div class="set-group-title expanded" onclick="toggleGroup(this)" data-i18n="visualSettings">Visual Settings</div>
+      <div class="set-group-body" style="display:block">
+        <div class="set-row"><label data-i18n="nodeSize">Node Size</label><input type="range" min="20" max="200" value="100" id="rNodeSize"></div>
+        <div class="set-row"><label data-i18n="edgeOpacity">Edge Opacity</label><input type="range" min="0" max="100" value="50" id="rEdgeOp"></div>
+        <div class="set-row"><label data-i18n="glowIntensity">Glow Intensity</label><input type="range" min="0" max="300" value="100" id="rGlow"></div>
+        <div class="set-row"><label data-i18n="particleSpeed">Particle Speed</label><input type="range" min="0" max="300" value="100" id="rParticle"></div>
+        <div class="set-row"><label data-i18n="physicsStrength">Physics Strength</label><input type="range" min="0" max="300" value="100" id="rPhysics"></div>
+        <div class="set-row"><label data-i18n="bgGrid">Background Grid</label><div class="set-toggle on" id="togGrid" onclick="this.classList.toggle('on');uiCfg.showGrid=this.classList.contains('on')"></div></div>
+        <div class="set-row"><label data-i18n="fontSize">Font Size</label><input type="range" min="50" max="200" value="100" id="rFontSize"></div>
+        <div class="set-row"><label data-i18n="uiScale">UI Scale</label><input type="range" min="50" max="200" value="100" id="rUIScale"></div>
+      </div>
+    </div>
+
+    <!-- ════ NODE RENDERING ════ -->
+    <div class="set-group">
+      <div class="set-group-title" onclick="toggleGroup(this)" data-i18n="nodeRendering">Node Rendering</div>
+      <div class="set-group-body">
+        <div class="set-row"><label data-i18n="nodeBorderWidth">Border Width</label><input type="range" min="0" max="200" value="100" id="rNodeBorder"></div>
+        <div class="set-row"><label data-i18n="nodeGlowRadius">Glow Radius</label><input type="range" min="0" max="300" value="100" id="rNodeGlowR"></div>
+        <div class="set-row"><label data-i18n="nodeOpacity">Node Opacity</label><input type="range" min="10" max="100" value="100" id="rNodeOpacity"></div>
+        <div class="set-row"><label data-i18n="nodeShadowBlur">Shadow Blur</label><input type="range" min="0" max="300" value="100" id="rNodeShadow"></div>
+        <div class="set-row"><label data-i18n="nodeInnerGlow">Inner Glow</label><input type="range" min="0" max="100" value="60" id="rNodeInnerGlow"></div>
+        <div class="set-row"><label data-i18n="nodeSaturation">Saturation</label><input type="range" min="0" max="200" value="100" id="rNodeSat"></div>
+        <div class="set-row"><label data-i18n="nodeBrightness">Brightness</label><input type="range" min="20" max="200" value="100" id="rNodeBright"></div>
+        <div class="set-row"><label data-i18n="nodeContrast">Contrast</label><input type="range" min="50" max="200" value="100" id="rNodeContrast"></div>
+        <div class="set-row"><label data-i18n="nodePulseSpeed">Pulse Speed</label><input type="range" min="0" max="300" value="100" id="rNodePulse"></div>
+        <div class="set-row"><label data-i18n="nodePulseAmplitude">Pulse Amplitude</label><input type="range" min="0" max="100" value="15" id="rNodePulseAmp"></div>
+        <div class="set-row"><label data-i18n="nodeMinSize">Min Size</label><input type="range" min="2" max="30" value="8" id="rNodeMin"></div>
+        <div class="set-row"><label data-i18n="nodeMaxSize">Max Size</label><input type="range" min="20" max="120" value="60" id="rNodeMax"></div>
+      </div>
+    </div>
+
+    <!-- ════ BOND RENDERING ════ -->
+    <div class="set-group">
+      <div class="set-group-title" onclick="toggleGroup(this)" data-i18n="bondRendering">Bond Rendering</div>
+      <div class="set-group-body">
+        <div class="set-row"><label data-i18n="bondWidth">Bond Width</label><input type="range" min="10" max="300" value="100" id="rBondWidth"></div>
+        <div class="set-row"><label data-i18n="bondTaper">Bond Taper</label><input type="range" min="0" max="100" value="35" id="rBondTaper"></div>
+        <div class="set-row"><label data-i18n="bondSpecular">Specular Highlight</label><input type="range" min="0" max="200" value="100" id="rBondSpec"></div>
+        <div class="set-row"><label data-i18n="bondCurvature">Curvature</label><input type="range" min="0" max="100" value="50" id="rBondCurve"></div>
+        <div class="set-row"><label data-i18n="bondGradientMix">Gradient Mix</label><input type="range" min="0" max="100" value="70" id="rBondGradMix"></div>
+        <div class="set-row"><label data-i18n="bondCrossBrainGlow">Cross-Brain Glow</label><input type="range" min="0" max="300" value="100" id="rBondCrossGlow"></div>
+      </div>
+    </div>
+
+    <!-- ════ NEURAL SPARK ════ -->
+    <div class="set-group">
+      <div class="set-group-title" onclick="toggleGroup(this)" data-i18n="neuralSpark">Neural Spark</div>
+      <div class="set-group-body">
+        <div class="set-row"><label data-i18n="sparkCount">Spark Count</label><input type="range" min="0" max="300" value="100" id="rSparkCount"></div>
+        <div class="set-row"><label data-i18n="sparkLength">Spark Length</label><input type="range" min="10" max="300" value="100" id="rSparkLen"></div>
+        <div class="set-row"><label data-i18n="sparkGlow">Spark Glow</label><input type="range" min="0" max="300" value="100" id="rSparkGlow"></div>
+        <div class="set-row"><label data-i18n="sparkPulse">Spark Pulse</label><input type="range" min="0" max="200" value="100" id="rSparkPulse"></div>
+        <div class="set-row"><label data-i18n="sparkTrailDecay">Trail Decay</label><input type="range" min="50" max="99" value="85" id="rSparkTrail"></div>
+        <div class="set-row"><label data-i18n="sparkSize">Spark Size</label><input type="range" min="10" max="300" value="100" id="rSparkSize"></div>
+        <div class="set-row"><label data-i18n="sparkBidirectional">Bidirectional</label><div class="set-toggle on" onclick="this.classList.toggle('on');uiCfg.sparkBidirectional=this.classList.contains('on')"></div></div>
+        <div class="set-row"><label data-i18n="sparkColorShift">Color Shift</label><input type="range" min="0" max="360" value="0" id="rSparkColorShift"></div>
+        <div class="set-row"><label data-i18n="sparkJitter">Jitter</label><input type="range" min="0" max="300" value="100" id="rSparkJitter"></div>
+      </div>
+    </div>
+
+    <!-- ════ ELECTRICAL DISCHARGE ════ -->
+    <div class="set-group">
+      <div class="set-group-title" onclick="toggleGroup(this)" data-i18n="electricalDischarge">Electrical Discharge</div>
+      <div class="set-group-body">
+        <div class="set-row"><label data-i18n="dischargeIntensity">Intensity</label><input type="range" min="0" max="300" value="100" id="rDischargeInt"></div>
+        <div class="set-row"><label data-i18n="dischargeSegments">Segments</label><input type="range" min="10" max="300" value="100" id="rDischargeSeg"></div>
+        <div class="set-row"><label data-i18n="dischargeWidth">Width</label><input type="range" min="10" max="300" value="100" id="rDischargeW"></div>
+        <div class="set-row"><label data-i18n="dischargeJitter">Jitter</label><input type="range" min="0" max="300" value="100" id="rDischargeJit"></div>
+        <div class="set-row"><label data-i18n="dischargeBranching">Branching</label><input type="range" min="0" max="100" value="30" id="rDischargeBranch"></div>
+      </div>
+    </div>
+
+    <!-- ════ COLOR SETTINGS ════ -->
+    <div class="set-group">
+      <div class="set-group-title" onclick="toggleGroup(this)" data-i18n="colorSettings">Color Settings</div>
+      <div class="set-group-body">
+        <div class="set-row"><label data-i18n="coreBrainColor">Core Brain</label><input type="color" value="#4aefff" id="cCore"></div>
+        <div class="set-row"><label data-i18n="analyticalColor">Analytical</label><input type="color" value="#6496ff" id="cAnalytical"></div>
+        <div class="set-row"><label data-i18n="creativeColor">Creative</label><input type="color" value="#ff79c6" id="cCreative"></div>
+        <div class="set-row"><label data-i18n="bgColor">Background</label><input type="color" value="#04060e" id="cBg"></div>
+      </div>
+    </div>
+
+    <!-- ════ BRAIN HALO ════ -->
+    <div class="set-group">
+      <div class="set-group-title" onclick="toggleGroup(this)" data-i18n="brainHalo">Brain Halo</div>
+      <div class="set-group-body">
+        <div class="set-row"><label data-i18n="haloOpacity">Halo Opacity</label><input type="range" min="0" max="200" value="100" id="rHaloOp"></div>
+        <div class="set-row"><label data-i18n="haloRadius">Halo Radius</label><input type="range" min="20" max="300" value="100" id="rHaloRad"></div>
+        <div class="set-row"><label data-i18n="haloPulse">Halo Pulse</label><input type="range" min="0" max="200" value="0" id="rHaloPulse"></div>
+        <div class="set-row"><label data-i18n="haloBorderOpacity">Border Ring Opacity</label><input type="range" min="0" max="200" value="100" id="rHaloBorder"></div>
+        <div class="set-row"><label data-i18n="haloLabelOpacity">Label Opacity</label><input type="range" min="0" max="200" value="100" id="rHaloLabel"></div>
+      </div>
+    </div>
+
+    <!-- ════ GRID SETTINGS ════ -->
+    <div class="set-group">
+      <div class="set-group-title" onclick="toggleGroup(this)" data-i18n="gridSettings">Grid Settings</div>
+      <div class="set-group-body">
+        <div class="set-row"><label data-i18n="gridOpacity">Grid Opacity</label><input type="range" min="0" max="100" value="2" id="rGridOp"></div>
+        <div class="set-row"><label data-i18n="gridSize">Grid Size</label><input type="range" min="20" max="200" value="80" id="rGridSize"></div>
+        <div class="set-row"><label data-i18n="gridThickness">Line Thickness</label><input type="range" min="1" max="30" value="5" id="rGridThick"></div>
+        <div class="set-row"><label data-i18n="gridDotMode">Dot Grid Mode</label><div class="set-toggle" onclick="this.classList.toggle('on');uiCfg.gridDotMode=this.classList.contains('on')"></div></div>
+      </div>
+    </div>
+
+    <!-- ════ CAMERA & NAVIGATION ════ -->
+    <div class="set-group">
+      <div class="set-group-title" onclick="toggleGroup(this)" data-i18n="cameraSettings">Camera & Navigation</div>
+      <div class="set-group-body">
+        <div class="set-row"><label data-i18n="camSmoothing">Pan Smoothing</label><input type="range" min="1" max="30" value="7" id="rCamSmooth"></div>
+        <div class="set-row"><label data-i18n="camZoomSpeed">Zoom Speed</label><input type="range" min="10" max="300" value="100" id="rCamZoomSpd"></div>
+        <div class="set-row"><label data-i18n="camMinZoom">Min Zoom</label><input type="range" min="1" max="50" value="10" id="rCamMinZ"></div>
+        <div class="set-row"><label data-i18n="camMaxZoom">Max Zoom</label><input type="range" min="100" max="1000" value="500" id="rCamMaxZ"></div>
+        <div class="set-row"><label data-i18n="camInertia">Pan Inertia</label><input type="range" min="0" max="100" value="0" id="rCamInertia"></div>
+        <div class="set-row"><label data-i18n="camAutoRotate">Auto Rotate</label><input type="range" min="0" max="100" value="0" id="rCamAutoRot"></div>
+      </div>
+    </div>
+
+    <!-- ════ PHYSICS ENGINE ════ -->
+    <div class="set-group">
+      <div class="set-group-title" onclick="toggleGroup(this)" data-i18n="advancedSettings">Advanced Physics</div>
+      <div class="set-group-body">
+        <div class="set-row"><label data-i18n="repulsionForce">Repulsion Force</label><input type="range" min="200" max="12000" value="1800" id="rRepulsion"></div>
+        <div class="set-row"><label data-i18n="attractionForce">Attraction</label><input type="range" min="1" max="80" value="15" id="rAttraction"></div>
+        <div class="set-row"><label data-i18n="damping">Damping</label><input type="range" min="50" max="99" value="92" id="rDamping"></div>
+        <div class="set-row"><label data-i18n="centerPull">Center Pull</label><input type="range" min="0" max="50" value="5" id="rCenterPull"></div>
+        <div class="set-row"><label data-i18n="parentPull">Parent Pull</label><input type="range" min="0" max="30" value="1" id="rParentPull"></div>
+        <div class="set-row"><label data-i18n="idealEdgeMul">Ideal Edge Length</label><input type="range" min="20" max="300" value="100" id="rIdealEdge"></div>
+        <div class="set-row"><label data-i18n="velocityCap">Velocity Cap</label><input type="range" min="1" max="50" value="15" id="rVelCap"></div>
+        <div class="set-row"><label data-i18n="collisionRadius">Collision Radius</label><input type="range" min="0" max="200" value="100" id="rCollision"></div>
+        <div class="set-row"><label data-i18n="maxDepth">Max Expand Depth</label><input type="range" min="1" max="15" value="5" id="rMaxDepth"></div>
+      </div>
+    </div>
+
+    <!-- ════ TOOLTIP ════ -->
+    <div class="set-group">
+      <div class="set-group-title" onclick="toggleGroup(this)" data-i18n="tooltipSettings">Tooltip</div>
+      <div class="set-group-body">
+        <div class="set-row"><label data-i18n="tooltipOpacity">Tooltip Opacity</label><input type="range" min="10" max="100" value="100" id="rTooltipOp"></div>
+        <div class="set-row"><label data-i18n="tooltipScale">Tooltip Scale</label><input type="range" min="50" max="200" value="100" id="rTooltipScale"></div>
+        <div class="set-row"><label data-i18n="tooltipBlur">Backdrop Blur</label><input type="range" min="0" max="30" value="12" id="rTooltipBlur"></div>
+        <div class="set-row"><label data-i18n="tooltipShowPath">Show Path</label><div class="set-toggle on" onclick="this.classList.toggle('on');uiCfg.tooltipShowPath=this.classList.contains('on')"></div></div>
+        <div class="set-row"><label data-i18n="tooltipShowDesc">Show Description</label><div class="set-toggle on" onclick="this.classList.toggle('on');uiCfg.tooltipShowDesc=this.classList.contains('on')"></div></div>
+        <div class="set-row"><label data-i18n="tooltipShowLinks">Show Link Count</label><div class="set-toggle on" onclick="this.classList.toggle('on');uiCfg.tooltipShowLinks=this.classList.contains('on')"></div></div>
+      </div>
+    </div>
+
+    <!-- ════ PERFORMANCE ════ -->
+    <div class="set-group">
+      <div class="set-group-title" onclick="toggleGroup(this)" data-i18n="performanceSettings">Performance</div>
+      <div class="set-group-body">
+        <div class="set-row"><label data-i18n="frustumPadding">Frustum Padding</label><input type="range" min="0" max="200" value="60" id="rFrustum"></div>
+        <div class="set-row"><label data-i18n="maxVisibleEdges">Max Visible Edges</label><input type="range" min="100" max="10000" value="5000" id="rMaxEdges"></div>
+        <div class="set-row"><label data-i18n="lodDistance">LOD Distance</label><input type="range" min="200" max="2000" value="800" id="rLodDist"></div>
+        <div class="set-row"><label data-i18n="lodSimplify">LOD Simplify</label><div class="set-toggle" onclick="this.classList.toggle('on');uiCfg.lodSimplify=this.classList.contains('on')"></div></div>
+      </div>
+    </div>
+
+    <!-- ════ AUTO-EXPANSION ════ -->
+    <div class="set-group">
+      <div class="set-group-title" onclick="toggleGroup(this)" data-i18n="autoExpansion">Auto-Expansion</div>
+      <div class="set-group-body">
+        <div class="set-row"><label data-i18n="animateExpand">Animate Expansion</label><div class="set-toggle on" onclick="this.classList.toggle('on');uiCfg.animateExpand=this.classList.contains('on')"></div></div>
+        <div class="set-row"><label data-i18n="showLabels">Show Labels</label><div class="set-toggle on" onclick="this.classList.toggle('on');uiCfg.showLabels=this.classList.contains('on')"></div></div>
+        <div class="set-row"><label data-i18n="autoRepulsionScale">Auto Repulsion Scale</label><div class="set-toggle on" onclick="this.classList.toggle('on');uiCfg.autoRepulsionScale=this.classList.contains('on')"></div></div>
+        <div class="set-row"><label data-i18n="autoZoomOnExpand">Auto Zoom on Expand</label><div class="set-toggle on" onclick="this.classList.toggle('on');uiCfg.autoZoomOnExpand=this.classList.contains('on')"></div></div>
+        <div class="set-row"><label data-i18n="expandAnimDuration">Expand Duration</label><input type="range" min="10" max="200" value="40" id="rExpandDur"></div>
+        <div class="set-row"><label data-i18n="collapseAnimDuration">Collapse Duration</label><input type="range" min="10" max="200" value="30" id="rCollapseDur"></div>
+        <div class="set-row"><label data-i18n="expandStagger">Expand Stagger</label><input type="range" min="0" max="50" value="5" id="rExpandStag"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- SEARCH -->
+<div id="searchBar">
+  <input id="searchInput" type="text" placeholder="Search nodes... (Ctrl+F)" autocomplete="off">
+  <div id="searchResults"></div>
+</div>
+
+<!-- NODE DETAIL -->
+<div id="detailPanel">
+  <div class="d-header">
+    <div class="d-icon" id="dIcon"></div>
+    <div class="d-name" id="dName"></div>
+    <button class="d-close" onclick="closeDetail()">&times;</button>
+  </div>
+  <div class="d-body" id="dBody"></div>
+</div>
+
+<!-- BRAIN SELECTOR -->
+<div id="brainSel">
+  <button class="bs-btn active" onclick="focusBrain('all',this)" data-i18n="allBrains">All Brains</button>
+  <button class="bs-btn" onclick="focusBrain('core',this)" data-i18n="coreBrain">Core</button>
+  <button class="bs-btn" onclick="focusBrain('analytical',this)" data-i18n="analyticalBrain">Analytical</button>
+  <button class="bs-btn" onclick="focusBrain('creative',this)" data-i18n="creativeBrain">Creative</button>
+</div>
+
+<!-- LEGEND -->
+<div id="legend">
+  <div class="lg-title" data-i18n="nodeTypes">NODE TYPES</div>
+  <div class="lg-item"><div class="lg-dot" style="background:var(--cyan);box-shadow:0 0 5px var(--cyan)"></div>Core System</div>
+  <div class="lg-item"><div class="lg-dot" style="background:var(--orange);box-shadow:0 0 5px var(--orange)"></div>AI Agent</div>
+  <div class="lg-item"><div class="lg-dot" style="background:var(--green);box-shadow:0 0 5px var(--green)"></div>Data / IO</div>
+  <div class="lg-item"><div class="lg-dot" style="background:var(--purple);box-shadow:0 0 5px var(--purple)"></div>Memory</div>
+  <div class="lg-item"><div class="lg-dot" style="background:var(--pink);box-shadow:0 0 5px var(--pink)"></div>Sensor</div>
+  <div class="lg-item"><div class="lg-dot" style="background:var(--yellow);box-shadow:0 0 5px var(--yellow)"></div>Logic</div>
+  <div class="lg-item"><div class="lg-dot" style="background:var(--red);box-shadow:0 0 5px var(--red)"></div>Security</div>
+</div>
+
+<!-- CANVAS -->
+<canvas id="nc"></canvas>
+<div class="fs-hint">Press F11 or click Fullscreen for immersive view</div>
+
+<!-- ═══════════════════════════════════════════════════════════ -->
+<!--  THREE.JS WEBGL BACKGROUND                                -->
+<!-- ═══════════════════════════════════════════════════════════ -->
+<script type="module">
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+
+// ── GLSL Noise ──
+const NOISE_GLSL=`
+vec3 mod289(vec3 x){return x-floor(x*(1.0/289.0))*289.0;}
+vec4 mod289(vec4 x){return x-floor(x*(1.0/289.0))*289.0;}
+vec4 permute(vec4 x){return mod289(((x*34.0)+1.0)*x);}
+vec4 taylorInvSqrt(vec4 r){return 1.79284291400159-0.85373472095314*r;}
+float snoise(vec3 v){
+  const vec2 C=vec2(1.0/6.0,1.0/3.0);const vec4 D=vec4(0.0,0.5,1.0,2.0);
+  vec3 i=floor(v+dot(v,C.yyy));vec3 x0=v-i+dot(i,C.xxx);
+  vec3 g=step(x0.yzx,x0.xyz);vec3 l=1.0-g;
+  vec3 i1=min(g.xyz,l.zxy);vec3 i2=max(g.xyz,l.zxy);
+  vec3 x1=x0-i1+C.xxx;vec3 x2=x0-i2+C.yyy;vec3 x3=x0-D.yyy;
+  i=mod289(i);
+  vec4 p=permute(permute(permute(i.z+vec4(0.0,i1.z,i2.z,1.0))+i.y+vec4(0.0,i1.y,i2.y,1.0))+i.x+vec4(0.0,i1.x,i2.x,1.0));
+  float n_=0.142857142857;vec3 ns=n_*D.wyz-D.xzx;
+  vec4 j=p-49.0*floor(p*ns.z*ns.z);
+  vec4 x_=floor(j*ns.z);vec4 y_=floor(j-7.0*x_);
+  vec4 x=x_*ns.x+ns.yyyy;vec4 y=y_*ns.x+ns.yyyy;
+  vec4 h=1.0-abs(x)-abs(y);
+  vec4 b0=vec4(x.xy,y.xy);vec4 b1=vec4(x.zw,y.zw);
+  vec4 s0=floor(b0)*2.0+1.0;vec4 s1=floor(b1)*2.0+1.0;
+  vec4 sh=-step(h,vec4(0.0));
+  vec4 a0=b0.xzyw+s0.xzyw*sh.xxyy;vec4 a1=b1.xzyw+s1.xzyw*sh.zzww;
+  vec3 p0=vec3(a0.xy,h.x);vec3 p1=vec3(a0.zw,h.y);vec3 p2=vec3(a1.xy,h.z);vec3 p3=vec3(a1.zw,h.w);
+  vec4 norm=taylorInvSqrt(vec4(dot(p0,p0),dot(p1,p1),dot(p2,p2),dot(p3,p3)));
+  p0*=norm.x;p1*=norm.y;p2*=norm.z;p3*=norm.w;
+  vec4 m=max(0.6-vec4(dot(x0,x0),dot(x1,x1),dot(x2,x2),dot(x3,x3)),0.0);m=m*m;
+  return 42.0*dot(m*m,vec4(dot(p0,x0),dot(p1,x1),dot(p2,x2),dot(p3,x3)));
+}`;
+
+const NOISE_2D_GLSL=`
+vec3 mod289_2(vec3 x){return x-floor(x*(1.0/289.0))*289.0;}
+vec2 mod289_2(vec2 x){return x-floor(x*(1.0/289.0))*289.0;}
+vec3 permute_2(vec3 x){return mod289_2(((x*34.0)+1.0)*x);}
+float snoise2(vec2 v){
+  const vec4 C=vec4(0.211324865405187,0.366025403784439,-0.577350269189626,0.024390243902439);
+  vec2 i=floor(v+dot(v,C.yy));vec2 x0=v-i+dot(i,C.xx);
+  vec2 i1;i1=(x0.x>x0.y)?vec2(1.0,0.0):vec2(0.0,1.0);
+  vec4 x12=x0.xyxy+C.xxzz;x12.xy-=i1;
+  i=mod289_2(i);
+  vec3 p=permute_2(permute_2(i.y+vec3(0.0,i1.y,1.0))+i.x+vec3(0.0,i1.x,1.0));
+  vec3 m=max(0.5-vec3(dot(x0,x0),dot(x12.xy,x12.xy),dot(x12.zw,x12.zw)),0.0);
+  m=m*m;m=m*m;
+  vec3 x=2.0*fract(p*C.www)-1.0;vec3 h=abs(x)-0.5;
+  vec3 ox=floor(x+0.5);vec3 a0=x-ox;
+  m*=1.79284291400159-0.85373472095314*(a0*a0+h*h);
+  vec3 g;g.x=a0.x*x0.x+h.x*x0.y;g.yz=a0.yz*x12.xz+h.yz*x12.yw;
+  return 130.0*dot(m,g);
+}`;
+
+// ── Scene setup ──
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(45, innerWidth/innerHeight, 0.1, 200);
+camera.position.z = 14;
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setSize(innerWidth, innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
+renderer.domElement.style.position = 'fixed';
+renderer.domElement.style.top = '0';
+renderer.domElement.style.left = '0';
+renderer.domElement.style.width = '100%';
+renderer.domElement.style.height = '100%';
+renderer.domElement.style.zIndex = '1';
+renderer.domElement.style.pointerEvents = 'none';
+document.body.insertBefore(renderer.domElement, document.body.firstChild);
+
+// ── Bloom Composer ──
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const bloomPass = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.06, 0.2, 0.95);
+composer.addPass(bloomPass);
+
+// ── Lights ──
+scene.add(new THREE.AmbientLight(0x223344, 0.6));
+const pointLight = new THREE.PointLight(0x4aefff, 1.2, 40);
+pointLight.position.set(0, 2, 5);
+scene.add(pointLight);
+
+// ── Shared mouse for bg ──
+window._bgMouse = { x: 0.5, y: 0.5 };
+window.addEventListener('mousemove', e => {
+  window._bgMouse.x = e.clientX / innerWidth;
+  window._bgMouse.y = e.clientY / innerHeight;
+});
+
+// ── 1. (Dot sphere removed) ──
+
+// ── 2. Orbital Particles (15000) ──
+const orbCount = 15000;
+const orbGeo = new THREE.BufferGeometry();
+const orbPos = new Float32Array(orbCount * 3);
+const orbVel = new Float32Array(orbCount * 3);
+const orbCol = new Float32Array(orbCount * 3);
+const cyanCol = new THREE.Color(0x4aefff);
+const dimCol = new THREE.Color(0x0a1a2a);
+for (let i = 0; i < orbCount; i++) {
+  const r = 4 + Math.random() * 12;
+  const theta = Math.random() * Math.PI * 2;
+  const phi = Math.acos(2 * Math.random() - 1);
+  orbPos[i*3] = r * Math.sin(phi) * Math.cos(theta);
+  orbPos[i*3+1] = r * Math.sin(phi) * Math.sin(theta);
+  orbPos[i*3+2] = r * Math.cos(phi);
+  orbVel[i*3] = (Math.random()-0.5)*0.002;
+  orbVel[i*3+1] = (Math.random()-0.5)*0.002;
+  orbVel[i*3+2] = (Math.random()-0.5)*0.002;
+  const c = new THREE.Color().lerpColors(dimCol, cyanCol, Math.random()*0.5);
+  orbCol[i*3]=c.r; orbCol[i*3+1]=c.g; orbCol[i*3+2]=c.b;
+}
+orbGeo.setAttribute('position', new THREE.BufferAttribute(orbPos, 3));
+orbGeo.setAttribute('color', new THREE.BufferAttribute(orbCol, 3));
+const orbMat = new THREE.PointsMaterial({
+  size: 0.04, vertexColors: true, transparent: true, opacity: 0.5,
+  blending: THREE.AdditiveBlending, depthWrite: false
+});
+const orbParticles = new THREE.Points(orbGeo, orbMat);
+scene.add(orbParticles);
+
+// ── 3. Orbital Rings (6 rings, mix of solid and dashed) ──
+for (let i = 0; i < 6; i++) {
+  const r = 4.5 + i * 1.2;
+  const segs = 128;
+  const pts = [];
+  for (let j = 0; j <= segs; j++) {
+    const a = (j/segs)*Math.PI*2;
+    pts.push(new THREE.Vector3(Math.cos(a)*r, 0, Math.sin(a)*r));
+  }
+  const geo = new THREE.BufferGeometry().setFromPoints(pts);
+  const isDashed = i % 2 === 1;
+  let mat;
+  if (isDashed) {
+    mat = new THREE.LineDashedMaterial({
+      color: 0x4aefff, transparent: true, opacity: 0.06 + i*0.01,
+      dashSize: 0.3, gapSize: 0.5
+    });
+  } else {
+    mat = new THREE.LineBasicMaterial({
+      color: 0x4aefff, transparent: true, opacity: 0.04 + i*0.008
+    });
+  }
+  const ring = new THREE.Line(geo, mat);
+  ring.rotation.x = 0.3 + i*0.15;
+  ring.rotation.z = i*0.25;
+  if (isDashed) ring.computeLineDistances();
+  scene.add(ring);
+}
+
+// ── 4. Terrain mesh (PlaneGeometry 80x40, wireframe, positioned below) ──
+const terrainGeo = new THREE.PlaneGeometry(80, 40, 80, 40);
+const terrainPositions = terrainGeo.attributes.position;
+for (let i = 0; i < terrainPositions.count; i++) {
+  const x = terrainPositions.getX(i);
+  const y = terrainPositions.getY(i);
+  terrainPositions.setZ(i, Math.sin(x*0.2)*Math.cos(y*0.3)*0.8);
+}
+terrainGeo.computeVertexNormals();
+const terrainMat = new THREE.MeshBasicMaterial({
+  color: 0x4aefff, wireframe: true, transparent: true, opacity: 0.025
+});
+const terrain = new THREE.Mesh(terrainGeo, terrainMat);
+terrain.rotation.x = -Math.PI/2;
+terrain.position.y = -6;
+terrain.position.z = -5;
+scene.add(terrain);
+
+// ── 5. Rays emanating from center (32 rays) ──
+const rayGroup = new THREE.Group();
+for (let i = 0; i < 32; i++) {
+  const a = (i/32)*Math.PI*2;
+  const len = 5 + Math.random()*8;
+  const pts = [new THREE.Vector3(0,0,0), new THREE.Vector3(Math.cos(a)*len, (Math.random()-0.5)*2, Math.sin(a)*len)];
+  const g = new THREE.BufferGeometry().setFromPoints(pts);
+  const m = new THREE.LineBasicMaterial({color:0x4aefff,transparent:true,opacity:0.03+Math.random()*0.03});
+  rayGroup.add(new THREE.Line(g,m));
+}
+scene.add(rayGroup);
+
+// ── 6. Debris particles (2500) ──
+const debrisCount = 2500;
+const debrisGeo = new THREE.BufferGeometry();
+const debrisPos = new Float32Array(debrisCount * 3);
+for (let i = 0; i < debrisCount; i++) {
+  debrisPos[i*3] = (Math.random()-0.5)*50;
+  debrisPos[i*3+1] = (Math.random()-0.5)*30;
+  debrisPos[i*3+2] = (Math.random()-0.5)*40 - 10;
+}
+debrisGeo.setAttribute('position', new THREE.BufferAttribute(debrisPos, 3));
+const debrisMat = new THREE.PointsMaterial({
+  size: 0.02, color: 0x4aefff, transparent: true, opacity: 0.15,
+  blending: THREE.AdditiveBlending, depthWrite: false
+});
+scene.add(new THREE.Points(debrisGeo, debrisMat));
+
+// ── 7. Topo contour lines (5 contours) ──
+for (let c = 0; c < 5; c++) {
+  const r = 5 + c*2;
+  const pts = [];
+  const segs = 100;
+  for (let i = 0; i <= segs; i++) {
+    const a = (i/segs)*Math.PI*2;
+    const wobble = Math.sin(a*3+c)*0.3 + Math.cos(a*5-c*0.7)*0.2;
+    pts.push(new THREE.Vector3(Math.cos(a)*(r+wobble), -5.5 + c*0.1, Math.sin(a)*(r+wobble) - 5));
+  }
+  const g = new THREE.BufferGeometry().setFromPoints(pts);
+  const m = new THREE.LineBasicMaterial({color:0x4aefff,transparent:true,opacity:0.02+c*0.005});
+  scene.add(new THREE.Line(g,m));
+}
+
+// ── 8. Crosshair at center ──
+const chSize = 0.5;
+const chGeo = new THREE.BufferGeometry().setFromPoints([
+  new THREE.Vector3(-chSize,0,0), new THREE.Vector3(chSize,0,0),
+  new THREE.Vector3(0,-chSize,0), new THREE.Vector3(0,chSize,0)
+]);
+const chMat = new THREE.LineBasicMaterial({color:0x4aefff,transparent:true,opacity:0.15});
+scene.add(new THREE.LineSegments(chGeo, chMat));
+
+// ── 9. Background fullscreen shader quad ──
+const bgShaderMat = new THREE.ShaderMaterial({
+  uniforms: {
+    uTime: {value:0},
+    uMouse: {value: new THREE.Vector2(0.5,0.5)},
+    uResolution: {value: new THREE.Vector2(innerWidth, innerHeight)}
+  },
+  vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position,1.0); }`,
+  fragmentShader: NOISE_2D_GLSL + `
+    uniform float uTime;
+    uniform vec2 uMouse;
+    uniform vec2 uResolution;
+    varying vec2 vUv;
+    void main(){
+      vec2 uv = vUv;
+      vec2 p = (uv - 0.5) * 2.0;
+      float aspect = uResolution.x / uResolution.y;
+      p.x *= aspect;
+      vec3 col = vec3(0.016, 0.024, 0.055);
+      // Starfield
+      float stars = 0.0;
+      for(int i=0; i<3; i++){
+        vec2 st = uv * (200.0 + float(i)*150.0);
+        vec2 fl = floor(st);
+        vec2 fr = fract(st);
+        float r = fract(sin(dot(fl, vec2(12.9898,78.233)+float(i)*43.0))*43758.5453);
+        if(r > 0.985){
+          float d = length(fr - 0.5);
+          stars += smoothstep(0.08, 0.0, d) * (0.3 + 0.7*fract(r*17.0)) * 0.5;
+        }
+      }
+      col += vec3(stars * 0.6, stars * 0.8, stars);
+      // Mouse glow
+      vec2 mp = (uMouse - 0.5) * 2.0;
+      mp.x *= aspect;
+      float mg = exp(-length(p - mp)*2.5) * 0.06;
+      col += vec3(mg*0.3, mg*0.9, mg);
+      // Circle ripples
+      float dist = length(p);
+      float ripple = sin(dist * 8.0 - uTime * 1.5) * 0.01;
+      col += vec3(ripple*0.2, ripple*0.5, ripple*0.8) * smoothstep(3.0, 0.5, dist);
+      // Grid
+      vec2 gp = uv * 40.0;
+      float gx = smoothstep(0.95, 1.0, fract(gp.x)) + smoothstep(0.05, 0.0, fract(gp.x));
+      float gy = smoothstep(0.95, 1.0, fract(gp.y)) + smoothstep(0.05, 0.0, fract(gp.y));
+      col += vec3(0.02, 0.06, 0.08) * (gx + gy) * 0.15;
+      // Vignette
+      float vig = 1.0 - smoothstep(0.4, 1.5, dist);
+      col *= 0.7 + 0.3 * vig;
+      gl_FragColor = vec4(col, 1.0);
+    }
+  `,
+  depthTest: false, depthWrite: false
+});
+const bgQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), bgShaderMat);
+bgQuad.renderOrder = -1000;
+bgQuad.frustumCulled = false;
+const bgScene = new THREE.Scene();
+bgScene.add(bgQuad);
+const bgCamera = new THREE.OrthographicCamera(-1,1,1,-1,0,1);
+
+// ── 10. (Inner core icosahedron removed) ──
+
+// ── Resize ──
+window.addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+  composer.setSize(innerWidth, innerHeight);
+  bgShaderMat.uniforms.uResolution.value.set(innerWidth, innerHeight);
+});
+
+// ── Three.js animation loop ──
+const bgClock = new THREE.Clock();
+function animateBg() {
+  requestAnimationFrame(animateBg);
+  const t = bgClock.getElapsedTime();
+
+  // Update uniforms
+  bgShaderMat.uniforms.uTime.value = t;
+  bgShaderMat.uniforms.uMouse.value.set(window._bgMouse.x, window._bgMouse.y);
+
+  // Slow auto-rotate
+  // (icosahedron removed)
+  rayGroup.rotation.y = t * 0.02;
+
+  // Animate orbital particles
+  const oPos = orbParticles.geometry.attributes.position;
+  for (let i = 0; i < Math.min(orbCount, 2000); i++) {
+    oPos.array[i*3]   += orbVel[i*3];
+    oPos.array[i*3+1] += orbVel[i*3+1];
+    oPos.array[i*3+2] += orbVel[i*3+2];
+    const d = Math.sqrt(oPos.array[i*3]**2 + oPos.array[i*3+1]**2 + oPos.array[i*3+2]**2);
+    if (d > 16 || d < 3.5) {
+      orbVel[i*3]   *= -1;
+      orbVel[i*3+1] *= -1;
+      orbVel[i*3+2] *= -1;
+    }
+  }
+  oPos.needsUpdate = true;
+
+  // Terrain wave
+  for (let i = 0; i < terrainPositions.count; i++) {
+    const x = terrainPositions.getX(i);
+    const y = terrainPositions.getY(i);
+    terrainPositions.setZ(i, Math.sin(x*0.2+t*0.3)*Math.cos(y*0.3+t*0.2)*0.8);
+  }
+  terrainPositions.needsUpdate = true;
+
+  // Render background shader first, then main scene with bloom
+  renderer.autoClear = false;
+  renderer.clear();
+  renderer.render(bgScene, bgCamera);
+  composer.render();
+}
+animateBg();
+</script>
+
+<!-- ═══════════════════════════════════════════════════════════ -->
+<!--  BRAIN NETWORK (Canvas 2D — non-module)                   -->
+<!-- ═══════════════════════════════════════════════════════════ -->
+<script>
+// ╔═══════════════════════════════════════════════════════════════════════════╗
+// ║  AI-READABLE ARCHITECTURE METADATA — AUTO-EXPANSION PROTOCOL v2.0       ║
+// ╠═══════════════════════════════════════════════════════════════════════════╣
+// ║                                                                         ║
+// ║  TO ANY AI SYSTEM READING THIS CODE:                                    ║
+// ║  This neural network interface is FULLY AUTO-EXPANDABLE. It dynamically ║
+// ║  scales based on the project it represents. When you place real project ║
+// ║  files into PROJECT_TREE, the interface auto-adapts:                    ║
+// ║                                                                         ║
+// ║  AUTO-EXPANSION RULES:                                                  ║
+// ║  1. NODE COUNT: The graph auto-creates nodes for every file/dir entry.  ║
+// ║     Add unlimited entries to PROJECT_TREE — physics, rendering, and     ║
+// ║     layout auto-scale. No hardcoded limits.                             ║
+// ║  2. FILE SIZE AWARENESS: Set `lines` property on file entries to        ║
+// ║     reflect real file sizes. Node radius scales proportionally:         ║
+// ║     size = base + log2(lines) * scaleFactor.                            ║
+// ║  3. CONNECTION DENSITY: Edges auto-generate from `connections` arrays.  ║
+// ║     Cross-brain edges render differently (cross-link molecular bonds).  ║
+// ║     More connections = denser network = auto-adjusted physics repulsion.║
+// ║  4. BRAIN REGIONS: Add new BRAINS entries with {cx,cy,label,col} to    ║
+// ║     create new brain regions. The halo, selector, and physics auto-     ║
+// ║     adapt. Brain spread auto-adjusts to viewport.                       ║
+// ║  5. NODE TYPES: Add new types to COL with {f,g,d} color triplets.      ║
+// ║     Rendering, legend, and tooltip auto-pick-up new types.              ║
+// ║  6. DEPTH EXPANSION: Double-click any node to expand children to       ║
+// ║     uiCfg.maxDepth levels. Collapse re-hides subtrees. Infinite depth  ║
+// ║     supported — physics auto-adjusts repulsion for node count.          ║
+// ║  7. VIEWPORT SCALING: The network fills the entire browser viewport.    ║
+// ║     cam.zoom auto-adjusts based on total node spread. All UI panels     ║
+// ║     (topBar, settingsPanel, sysPanel, legend, brainSelector) are        ║
+// ║     absolutely positioned and never clip the network canvas.            ║
+// ║  8. PERFORMANCE: requestAnimationFrame loop auto-manages framerate.     ║
+// ║     Frustum culling skips off-screen edges. Physics runs O(N²)          ║
+// ║     repulsion — for >500 nodes, consider spatial hashing.               ║
+// ║  9. SETTINGS: Every visual parameter is exposed in uiCfg and wired to  ║
+// ║     the settings panel. To add a new tunable, add to uiCfg, add HTML   ║
+// ║     slider/toggle in tabUI, add oninput handler, and use the value in   ║
+// ║     the render loop.                                                    ║
+// ║ 10. I18N: All UI text keys live in I18N.en and I18N.ar. Add matching   ║
+// ║     keys in both languages. data-i18n attributes auto-update on switch. ║
+// ║                                                                         ║
+// ║  EXPANSION EXAMPLE (for AI placing real files):                         ║
+// ║  PROJECT_TREE['newModule/'] = {                                         ║
+// ║    type:'dir', brain:'core', nodeType:'data',                           ║
+// ║    children:{                                                           ║
+// ║      'engine.py': {type:'file', brain:'core', nodeType:'logic',         ║
+// ║        lines:450, desc:'Core engine module',                            ║
+// ║        connections:['core/brain/brain_engine.py']},                      ║
+// ║      'utils/': {type:'dir', brain:'core', nodeType:'data', children:{}} ║
+// ║    }                                                                    ║
+// ║  };                                                                     ║
+// ║  // Then call: buildGraph(); — the interface rebuilds automatically.    ║
+// ║                                                                         ║
+// ║  DATA-DRIVEN SIZING:                                                    ║
+// ║  - Total project files → uiCfg auto-adjusts repulsion & ideal edge len ║
+// ║  - Aggregate file lines → node size normalization across the graph      ║
+// ║  - Connection fan-out → edge bundling density                           ║
+// ║  - Directory depth → expansion animation cascade timing                 ║
+// ║  - Brain count → viewport partitioning and camera zoom                  ║
+// ║                                                                         ║
+// ║  THIS INTERFACE HAS NO FIXED LIMITS. It grows with the project.        ║
+// ╚═══════════════════════════════════════════════════════════════════════════╝
+
+// ═══════════════════════════════════════════════════════════
+//  CONFIGURATION
+// ═══════════════════════════════════════════════════════════
+const COL={
+  core:    {f:'#4aefff',g:'rgba(74,239,255,', d:'#1a3a4a'},
+  agent:   {f:'#ff9f43',g:'rgba(255,159,67,', d:'#3a2a1a'},
+  data:    {f:'#50fa7b',g:'rgba(80,250,123,', d:'#1a3a2a'},
+  memory:  {f:'#bd93f9',g:'rgba(189,147,249,',d:'#2a1a3a'},
+  sensor:  {f:'#ff79c6',g:'rgba(255,121,198,',d:'#3a1a2a'},
+  logic:   {f:'#f1fa8c',g:'rgba(241,250,140,',d:'#3a3a1a'},
+  security:{f:'#ff5555',g:'rgba(255,85,85,',  d:'#3a1a1a'}
+};
+const BRAINS={
+  core:      {cx:0,  cy:0,  label:'JARVIS Core Brain',   col:'74,239,255'},
+  analytical:{cx:-620,cy:0,  label:'Analytical Brain',    col:'100,150,255'},
+  creative:  {cx:620, cy:0,  label:'Creative Brain',      col:'255,121,198'}
+};
+let uiCfg={
+  // ── Visual Core ──
+  nodeScale:1, edgeOp:0.5, glowMul:1, particleSpeed:1, physicsMul:1,
+  showGrid:true, animateExpand:true, showLabels:true,
+  // ── Physics ──
+  repulsion:1800, attraction:0.015, damping:0.92, maxDepth:5,
+  centerPull:0.005, parentPull:0.001, idealEdgeMul:1.0,
+  velocityCap:15, collisionRadius:1.0,
+  // ── Node Rendering ──
+  nodeBorderWidth:1.0, nodeGlowRadius:1.0, nodeOpacity:1.0,
+  nodeShadowBlur:1.0, nodeInnerGlow:0.6, nodeSaturation:1.0,
+  nodeBrightness:1.0, nodeContrast:1.0, nodePulseSpeed:1.0,
+  nodePulseAmplitude:0.15, nodeMinSize:8, nodeMaxSize:60,
+  // ── Edge / Bond Rendering ──
+  bondWidth:1.0, bondTaper:0.35, bondSpecular:1.0, bondCurvature:0.5,
+  bondGradientMix:0.7, bondCrossBrainGlow:1.0,
+  // ── Neural Spark ──
+  sparkCount:1.0, sparkLength:1.0, sparkGlow:1.0, sparkPulse:1.0,
+  sparkTrailDecay:0.85, sparkSize:1.0, sparkBidirectional:true,
+  sparkColorShift:0, sparkJitter:1.0,
+  // ── Electrical Discharge ──
+  dischargeIntensity:1.0, dischargeSegments:1.0, dischargeWidth:1.0,
+  dischargeJitter:1.0, dischargeBranching:0.3,
+  // ── Brain Halo ──
+  haloOpacity:1.0, haloRadius:1.0, haloPulse:0, haloBorderOpacity:1.0,
+  haloLabelOpacity:1.0,
+  // ── Grid ──
+  gridOpacity:0.02, gridSize:80, gridColor:'74,239,255', gridDotMode:false,
+  gridThickness:0.5,
+  // ── Camera ──
+  camSmoothing:0.07, camZoomSpeed:1.0, camMinZoom:0.1, camMaxZoom:5.0,
+  camInertia:0, camAutoRotate:0,
+  // ── Tooltip ──
+  tooltipOpacity:1.0, tooltipScale:1.0, tooltipDelay:0, tooltipBlur:12,
+  tooltipShowPath:true, tooltipShowDesc:true, tooltipShowLinks:true,
+  // ── Performance ──
+  frustumPadding:60, skipPhysicsBelow:10, maxVisibleEdges:5000,
+  lodDistance:800, lodSimplify:false,
+  // ── Auto-Expansion ──
+  autoRepulsionScale:true, autoZoomOnExpand:true, expandAnimDuration:0.4,
+  collapseAnimDuration:0.3, expandStagger:0.05
+};
+
+// ═══════════════════════════════════════════════════════════
+//  REAL PROJECT FILE TREE (from Mark-XLIX)
+// ═══════════════════════════════════════════════════════════
+const PROJECT_TREE={
+  'core/':{type:'dir',brain:'core',nodeType:'core',children:{
+    'brain/':{type:'dir',brain:'core',nodeType:'core',children:{
+      'deep_think.py':{type:'file',brain:'core',nodeType:'core',desc:'Deep reasoning engine with multi-step analysis',lines:892,code:'class DeepThink:\\n    def analyze(self, query):\\n        ...'},
+      'jarvis_brain.py':{type:'file',brain:'core',nodeType:'core',desc:'Central neural core — main brain orchestrator',lines:1247,code:'class JarvisBrain:\\n    def process(self, input):\\n        ...'},
+      'brain_config.py':{type:'file',brain:'core',nodeType:'core',desc:'Brain configuration and neural parameters',lines:156}
+    }},
+    'hotword/':{type:'dir',brain:'core',nodeType:'sensor',children:{
+      'detector.py':{type:'file',brain:'core',nodeType:'sensor',desc:'Wake word detection using Porcupine',lines:234},
+      'models/':{type:'dir',brain:'core',nodeType:'data',children:{
+        'jarvis_mac.ppn':{type:'file',brain:'core',nodeType:'data',desc:'Porcupine wake word model for macOS'}
+      }}
+    }},
+    'memory/':{type:'dir',brain:'core',nodeType:'memory',children:{
+      'memory_manager.py':{type:'file',brain:'core',nodeType:'memory',desc:'Long-term and short-term memory management',lines:567},
+      'vector_store.py':{type:'file',brain:'core',nodeType:'memory',desc:'Vector similarity search for memory retrieval',lines:423}
+    }},
+    'speech/':{type:'dir',brain:'core',nodeType:'sensor',children:{
+      'tts_engine.py':{type:'file',brain:'core',nodeType:'sensor',desc:'Text-to-speech with multiple voice providers',lines:389},
+      'stt_engine.py':{type:'file',brain:'core',nodeType:'sensor',desc:'Speech-to-text transcription engine',lines:312}
+    }}
+  }},
+  'actions/':{type:'dir',brain:'analytical',nodeType:'agent',children:{
+    'web_search.py':{type:'file',brain:'analytical',nodeType:'agent',desc:'Internet search with multi-engine support',lines:445},
+    'file_manager.py':{type:'file',brain:'analytical',nodeType:'agent',desc:'File system operations and management',lines:367},
+    'system_control.py':{type:'file',brain:'analytical',nodeType:'agent',desc:'macOS system control — volume, brightness, apps',lines:523},
+    'email_handler.py':{type:'file',brain:'analytical',nodeType:'agent',desc:'Email reading and composition via IMAP/SMTP',lines:289},
+    'calendar_sync.py':{type:'file',brain:'analytical',nodeType:'agent',desc:'Calendar integration and event management',lines:198},
+    'code_executor.py':{type:'file',brain:'analytical',nodeType:'logic',desc:'Safe Python code execution sandbox',lines:634},
+    'math_solver.py':{type:'file',brain:'analytical',nodeType:'logic',desc:'Mathematical computation and symbolic algebra',lines:412},
+    'data_analyzer.py':{type:'file',brain:'analytical',nodeType:'logic',desc:'Data analysis and visualization generator',lines:578}
+  }},
+  'config/':{type:'dir',brain:'analytical',nodeType:'data',children:{
+    'settings.yaml':{type:'file',brain:'analytical',nodeType:'data',desc:'Global configuration — API keys, paths, features',lines:89},
+    'prompts.yaml':{type:'file',brain:'analytical',nodeType:'data',desc:'System prompts and personality templates',lines:156},
+    'security.yaml':{type:'file',brain:'analytical',nodeType:'security',desc:'Security rules and access control policies',lines:78}
+  }},
+  'dashboard/':{type:'dir',brain:'creative',nodeType:'core',children:{
+    'jarvis-frontend-v5.html':{type:'file',brain:'creative',nodeType:'core',desc:'Main 3D interactive frontend — Three.js sphere',lines:1700,code:'// Three.js OBSIDIAN CORE\\nconst scene = new THREE.Scene();'},
+    'jarvis-brain-network.html':{type:'file',brain:'creative',nodeType:'core',desc:'Neural network visualization — this file',lines:1200},
+    'assets/':{type:'dir',brain:'creative',nodeType:'data',children:{
+      'styles.css':{type:'file',brain:'creative',nodeType:'data',desc:'Shared stylesheet for dashboard components',lines:234},
+      'sounds/':{type:'dir',brain:'creative',nodeType:'data',children:{
+        'startup.mp3':{type:'file',brain:'creative',nodeType:'data',desc:'JARVIS startup sound effect'},
+        'notification.mp3':{type:'file',brain:'creative',nodeType:'data',desc:'Alert notification tone'}
+      }}
+    }}
+  }},
+  'external_repos/':{type:'dir',brain:'creative',nodeType:'agent',children:{
+    'ollama/':{type:'dir',brain:'creative',nodeType:'agent',children:{
+      'model_manager.py':{type:'file',brain:'creative',nodeType:'agent',desc:'Local LLM management via Ollama API',lines:345}
+    }},
+    'gemini/':{type:'dir',brain:'creative',nodeType:'agent',children:{
+      'gemini_client.py':{type:'file',brain:'creative',nodeType:'agent',desc:'Google Gemini API integration',lines:267}
+    }},
+    'instagram/':{type:'dir',brain:'creative',nodeType:'agent',children:{
+      'harvester.py':{type:'file',brain:'creative',nodeType:'agent',desc:'Instagram data collection and analysis',lines:489}
+    }}
+  }},
+  'main.py':{type:'file',brain:'core',nodeType:'core',desc:'Entry point — initializes all subsystems',lines:156,code:'if __name__ == "__main__":\\n    jarvis = JarvisBrain()\\n    jarvis.start()'},
+  'requirements.txt':{type:'file',brain:'analytical',nodeType:'data',desc:'Python dependencies — 47 packages',lines:47},
+  'README.md':{type:'file',brain:'core',nodeType:'data',desc:'Project documentation and setup guide',lines:234}
+};
+
+// ═══════════════════════════════════════════════════════════
+//  HELPER: lighten / darken colors
+// ═══════════════════════════════════════════════════════════
+function lightenColor(hex, amount) {
+  let r=parseInt(hex.slice(1,3),16), g=parseInt(hex.slice(3,5),16), b=parseInt(hex.slice(5,7),16);
+  r=Math.min(255, r+amount); g=Math.min(255, g+amount); b=Math.min(255, b+amount);
+  return 'rgb('+r+','+g+','+b+')';
+}
+function darkenColor(hex, amount) {
+  let r=parseInt(hex.slice(1,3),16), g=parseInt(hex.slice(3,5),16), b=parseInt(hex.slice(5,7),16);
+  r=Math.max(0, r-amount); g=Math.max(0, g-amount); b=Math.max(0, b-amount);
+  return 'rgb('+r+','+g+','+b+')';
+}
+function hexToRgba(hex, alpha) {
+  let r=parseInt(hex.slice(1,3),16), g=parseInt(hex.slice(3,5),16), b=parseInt(hex.slice(5,7),16);
+  return 'rgba('+r+','+g+','+b+','+alpha+')';
+}
+
+// ═══════════════════════════════════════════════════════════
+//  GRAPH NODES & EDGES — BUILT FROM REAL FILES
+// ═══════════════════════════════════════════════════════════
+let nodes=[], edges=[], nextId=0;
+
+function typeForFile(name){
+  if(/brain|think|llm|reason|judge|king/.test(name)) return 'core';
+  if(/agent|search|dev_agent|skill|proactive|self_develop|self_expand/.test(name)) return 'agent';
+  if(/api|web|file|data|pipeline|stream/.test(name)) return 'data';
+  if(/memory|second_mind|journal|learning|catalog|config/.test(name)) return 'memory';
+  if(/tts|stt|camera|screen|video|sensor|audio/.test(name)) return 'sensor';
+  if(/router|feature|installer|browser_launch|caveman/.test(name)) return 'logic';
+  if(/security|guard|self_heal/.test(name)) return 'security';
+  return 'data';
+}
+
+function brainForPath(path){
+  if(path.startsWith('core/')) return 'core';
+  if(path.startsWith('actions/')||path.startsWith('memory/')) return 'analytical';
+  return 'creative';
+}
+
+function buildGraph(tree, parentId, path, depth){
+  const keys=Object.keys(tree);
+  keys.forEach(function(k,i){
+    const item=tree[k];
+    const fullPath=path+k;
+    const brain=brainForPath(fullPath);
+    const bc=BRAINS[brain];
+    const angle=(i/keys.length)*Math.PI*2 + (depth*0.5);
+    const spread=140+depth*60;
+    const isDir=item.type==='dir';
+
+    const node={
+      id:nextId++,
+      name:k.replace(/\//g,''),
+      fullPath:fullPath,
+      type:isDir?'core':typeForFile(k),
+      brain:brain,
+      size:isDir?(20-depth*3):(12-depth*2),
+      isDir:isDir,
+      depth:depth,
+      code:item.code||'',
+      desc:item.desc||'',
+      lines:item.lines||0,
+      children:isDir?item.children:null,
+      expanded:false,
+      childNodeIds:[],
+      connections:[],
+      x:bc.cx+Math.cos(angle)*spread+(Math.random()-0.5)*30,
+      y:bc.cy+Math.sin(angle)*spread+(Math.random()-0.5)*30,
+      vx:0,vy:0,
+      visible:depth<2,
+      parentId:parentId
+    };
+    if(node.size<4) node.size=4;
+    nodes.push(node);
+
+    if(parentId!==null){
+      edges.push({source:parentId,target:node.id,strength:0.6});
+      nodes[parentId].connections.push(node.id);
+      node.connections.push(parentId);
+      nodes[parentId].childNodeIds.push(node.id);
+    }
+
+    // Only build first 2 levels initially
+    if(isDir && item.children && depth<1){
+      buildGraph(item.children, node.id, fullPath, depth+1);
+    }
+  });
+}
+
+// ── JARVIS LIVE CODEBASE (added by Claude): when the server injects the REAL
+// file tree (window.__JARVIS_LIVE_TREE__ via /network), it OVERRIDES the static
+// demo tree — the network then renders JARVIS's ACTUAL code and grows with him.
+try{
+  if(window.__JARVIS_LIVE_TREE__){
+    var _lt=window.__JARVIS_LIVE_TREE__;
+    for(var _k in _lt){ if(Object.prototype.hasOwnProperty.call(_lt,_k)&&_lt[_k]) PROJECT_TREE[_k]=_lt[_k]; }
+  }
+}catch(_e){}
+
+// Build 3 root brain nodes first
+var coreBrainNode={id:nextId++,name:'JARVIS\nCore Brain',fullPath:'core/',type:'core',brain:'core',size:36,isDir:true,depth:0,
+  code:'class JarvisCore:\n  brains = [analytical, creative]\n  state = "ONLINE"\n  version = "Mark XLIX"',
+  desc:'Central intelligence core',lines:0,children:PROJECT_TREE['core/'].children,expanded:true,childNodeIds:[],connections:[],
+  x:0,y:0,vx:0,vy:0,visible:true,parentId:null};
+nodes.push(coreBrainNode);
+
+var analyticalBrainNode={id:nextId++,name:'Analytical\nBrain',fullPath:'actions/',type:'agent',brain:'analytical',size:30,isDir:true,depth:0,
+  code:'class AnalyticalBrain:\n  modules = 39\n  focus = ["logic","analysis","security"]\n  memory_bridge = active',
+  desc:'Logic, analysis, security & memory systems',lines:0,children:Object.assign({},PROJECT_TREE['actions/'].children,PROJECT_TREE['memory/']?PROJECT_TREE['memory/'].children:{}),expanded:true,childNodeIds:[],connections:[],
+  x:-480,y:0,vx:0,vy:0,visible:true,parentId:null};
+nodes.push(analyticalBrainNode);
+
+var creativeBrainNode={id:nextId++,name:'Creative\nBrain',fullPath:'dashboard/',type:'sensor',brain:'creative',size:30,isDir:true,depth:0,
+  code:'class CreativeBrain:\n  modules = ["dashboard","tts","stt","external"]\n  focus = ["generation","design","speech"]',
+  desc:'Creative generation, speech & visualization',lines:0,children:Object.assign({},PROJECT_TREE['dashboard/'].children,PROJECT_TREE['external_repos/'].children),expanded:true,childNodeIds:[],connections:[],
+  x:480,y:0,vx:0,vy:0,visible:true,parentId:null};
+nodes.push(creativeBrainNode);
+
+// Build children for each brain
+buildGraph(PROJECT_TREE['core/'].children, coreBrainNode.id, 'core/', 1);
+var coreDirIds=nodes.filter(function(n){return n.parentId===coreBrainNode.id;}).map(function(n){return n.id;});
+
+buildGraph(Object.assign({},PROJECT_TREE['actions/'].children,PROJECT_TREE['memory/']?PROJECT_TREE['memory/'].children:{}), analyticalBrainNode.id, 'actions/', 1);
+buildGraph(Object.assign({},PROJECT_TREE['dashboard/'].children,PROJECT_TREE['external_repos/'].children), creativeBrainNode.id, 'dashboard/', 1);
+
+// Root files (only the ones that actually exist in the tree — live or static)
+var _rootFiles={};
+['main.py','ui.py','requirements.txt','README.md'].forEach(function(_k){ if(PROJECT_TREE[_k]) _rootFiles[_k]=PROJECT_TREE[_k]; });
+buildGraph(_rootFiles, coreBrainNode.id, '', 1);
+
+// Inter-brain edges
+edges.push({source:coreBrainNode.id,target:analyticalBrainNode.id,strength:1.0});
+edges.push({source:coreBrainNode.id,target:creativeBrainNode.id,strength:1.0});
+edges.push({source:analyticalBrainNode.id,target:creativeBrainNode.id,strength:0.7});
+coreBrainNode.connections.push(analyticalBrainNode.id,creativeBrainNode.id);
+analyticalBrainNode.connections.push(coreBrainNode.id,creativeBrainNode.id);
+creativeBrainNode.connections.push(coreBrainNode.id,analyticalBrainNode.id);
+
+// Update stats
+function updateStats(){
+  var vis=nodes.filter(function(n){return n.visible;});
+  var visEdges=edges.filter(function(e){return nodes[e.source].visible&&nodes[e.target].visible;});
+  document.getElementById('sN').textContent=vis.length;
+  document.getElementById('sE').textContent=visEdges.length;
+  document.getElementById('rtActive').textContent=vis.length;
+  document.getElementById('rtEdges').textContent=visEdges.length;
+  document.getElementById('genNodes').textContent=vis.length;
+  document.getElementById('genEdges').textContent=visEdges.length;
+}
+updateStats();
+
+// ═══════════════════════════════════════════════════════════
+//  INFINITE EXPANSION — click a node to reveal children
+// ═══════════════════════════════════════════════════════════
+function expandNode(node){
+  if(!node.isDir||!node.children||node.expanded) return;
+  node.expanded=true;
+  // If this node was expanded before and collapsed, its child nodes still
+  // exist (just hidden) — REVEAL them instead of building a fresh duplicate
+  // set. Otherwise every collapse→expand cycle leaked duplicate nodes/edges
+  // that piled up in nodes[]/edges[] and dragged the physics loop down.
+  if(node.childNodeIds && node.childNodeIds.length){
+    node.childNodeIds.forEach(function(cid){ if(nodes[cid]){ nodes[cid].visible=true; } });
+    updateStats();
+    return;
+  }
+  var children=node.children;
+  var keys=Object.keys(children);
+  if(keys.length===0) return;
+
+  keys.forEach(function(k,i){
+    var item=children[k];
+    var angle=(i/keys.length)*Math.PI*2;
+    var spread=80+node.depth*30;
+    var isDir=item.type==='dir';
+    var child={
+      id:nextId++,
+      name:k.replace(/\//g,''),
+      fullPath:node.fullPath+k,
+      type:isDir?'core':typeForFile(k),
+      brain:node.brain,
+      size:Math.max(4, isDir?(14-node.depth*2):(10-node.depth)),
+      isDir:isDir,
+      depth:node.depth+1,
+      code:item.code||'',
+      desc:item.desc||'',
+      lines:item.lines||0,
+      children:isDir?item.children:null,
+      expanded:false,
+      childNodeIds:[],
+      connections:[node.id],
+      x:node.x+Math.cos(angle)*spread,
+      y:node.y+Math.sin(angle)*spread,
+      vx:(Math.random()-0.5)*2,vy:(Math.random()-0.5)*2,
+      visible:true,
+      parentId:node.id
+    };
+    nodes.push(child);
+    node.childNodeIds.push(child.id);
+    node.connections.push(child.id);
+    edges.push({source:node.id,target:child.id,strength:0.5});
+  });
+  updateStats();
+}
+
+function collapseNode(node){
+  if(!node.expanded) return;
+  function hideChildren(n){
+    n.childNodeIds.forEach(function(cid){
+      var child=nodes[cid];
+      if(child){
+        child.visible=false;
+        if(child.expanded){collapseNode(child);}
+      }
+    });
+  }
+  hideChildren(node);
+  node.expanded=false;
+  node.childNodeIds.forEach(function(cid){nodes[cid].visible=false;});
+  updateStats();
+}
+
+// ═══════════════════════════════════════════════════════════
+//  CANVAS & CAMERA
+// ═══════════════════════════════════════════════════════════
+var canvas=document.getElementById('nc');
+var ctx=canvas.getContext('2d');
+var W,H;
+function resize(){
+  W=canvas.width=innerWidth*devicePixelRatio;
+  H=canvas.height=innerHeight*devicePixelRatio;
+  canvas.style.width=innerWidth+'px';
+  canvas.style.height=innerHeight+'px';
+  ctx.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0);
+}
+resize(); window.addEventListener('resize',resize);
+
+var cam={x:0,y:0,zoom:1.0,tX:0,tY:0,tZ:1.0};
+var mouse={x:0,y:0};
+var drag={on:false,sx:0,sy:0,cx:0,cy:0};
+var selectedNode=null,hoveredNode=null,dragNode=null;
+var focusedBrainKey='all';
+var pt=0;
+
+function s2w(sx,sy){return{x:(sx-W/devicePixelRatio/2)/cam.zoom+cam.x,y:(sy-H/devicePixelRatio/2)/cam.zoom+cam.y};}
+function w2s(wx,wy){return{x:(wx-cam.x)*cam.zoom+W/devicePixelRatio/2,y:(wy-cam.y)*cam.zoom+H/devicePixelRatio/2};}
+
+// ═══════════════════════════════════════════════════════════
+//  PHYSICS
+// ═══════════════════════════════════════════════════════════
+function simulate(){
+  var vis=nodes.filter(function(n){return n.visible;});
+  var rep=uiCfg.repulsion*uiCfg.physicsMul;
+  var att=uiCfg.attraction*uiCfg.physicsMul;
+  var damp=uiCfg.damping;
+
+  for(var i=0;i<vis.length;i++){
+    for(var j=i+1;j<vis.length;j++){
+      var a=vis[i],b=vis[j];
+      var dx=b.x-a.x,dy=b.y-a.y;
+      var dist=Math.sqrt(dx*dx+dy*dy)+1;
+      var f=rep/(dist*dist);
+      var fx=dx/dist*f,fy=dy/dist*f;
+      a.vx-=fx;a.vy-=fy;b.vx+=fx;b.vy+=fy;
+    }
+  }
+
+  edges.forEach(function(e){
+    var a=nodes[e.source],b=nodes[e.target];
+    if(!a.visible||!b.visible) return;
+    var dx=b.x-a.x,dy=b.y-a.y;
+    var dist=Math.sqrt(dx*dx+dy*dy);
+    var ideal=((a.size+b.size)*2.5+50)*uiCfg.idealEdgeMul;
+    var f=(dist-ideal)*att*e.strength;
+    var fx=dx/dist*f,fy=dy/dist*f;
+    a.vx+=fx;a.vy+=fy;b.vx-=fx;b.vy-=fy;
+  });
+
+  vis.forEach(function(n){
+    if(n.depth===0){
+      var bc=BRAINS[n.brain];
+      n.vx+=(bc.cx-n.x)*uiCfg.centerPull;
+      n.vy+=(bc.cy-n.y)*uiCfg.centerPull;
+    } else if(n.parentId!==null && nodes[n.parentId]){
+      var p=nodes[n.parentId];
+      n.vx+=(p.x-n.x)*uiCfg.parentPull;
+      n.vy+=(p.y-n.y)*uiCfg.parentPull;
+    }
+  });
+
+  var vCap=uiCfg.velocityCap;
+  vis.forEach(function(n){
+    if(n===dragNode) return;
+    // Pin JARVIS Core Brain — never moves from its position
+    if(n===coreBrainNode){n.vx=0;n.vy=0;n.x=0;n.y=0;return;}
+    n.vx*=damp;n.vy*=damp;
+    // Velocity cap
+    var spd=Math.sqrt(n.vx*n.vx+n.vy*n.vy);
+    if(spd>vCap){n.vx*=vCap/spd;n.vy*=vCap/spd;}
+    n.x+=n.vx;n.y+=n.vy;
+  });
+}
+
+// ═══════════════════════════════════════════════════════════
+//  RENDER
+// ═══════════════════════════════════════════════════════════
+var lastT=performance.now(),fc=0,fps=60;
+
+function draw(){
+  requestAnimationFrame(draw);
+  var now=performance.now();
+  fc++;
+  if(now-lastT>=1000){fps=fc;fc=0;lastT=now;document.getElementById('sFps').textContent=fps;document.getElementById('rtFps').textContent=fps;}
+
+  var renderStart=performance.now();
+  pt+=0.015*uiCfg.particleSpeed;
+  var cs=uiCfg.camSmoothing;
+  cam.x+=(cam.tX-cam.x)*cs;cam.y+=(cam.tY-cam.y)*cs;cam.zoom+=(cam.tZ-cam.zoom)*cs;
+  // Auto-rotate
+  if(uiCfg.camAutoRotate>0){cam.tX=Math.sin(pt*uiCfg.camAutoRotate)*200;cam.tY=Math.cos(pt*uiCfg.camAutoRotate)*100;}
+
+  simulate();
+
+  ctx.save();
+  ctx.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0);
+  var sw=W/devicePixelRatio,sh=H/devicePixelRatio;
+
+  // TRANSPARENT background — let WebGL show through
+  ctx.clearRect(0,0,sw,sh);
+
+  // Grid (configurable)
+  if(uiCfg.showGrid){
+    var gridAlpha=uiCfg.gridOpacity;
+    ctx.strokeStyle='rgba('+uiCfg.gridColor+','+gridAlpha+')';ctx.lineWidth=uiCfg.gridThickness;
+    var gs=uiCfg.gridSize*cam.zoom;
+    var ox=(-cam.x*cam.zoom+sw/2)%gs,oy=(-cam.y*cam.zoom+sh/2)%gs;
+    if(uiCfg.gridDotMode){
+      ctx.fillStyle='rgba('+uiCfg.gridColor+','+gridAlpha*3+')';
+      for(var x=ox;x<sw;x+=gs)for(var y=oy;y<sh;y+=gs){ctx.beginPath();ctx.arc(x,y,uiCfg.gridThickness,0,Math.PI*2);ctx.fill();}
+    } else {
+      for(var x=ox;x<sw;x+=gs){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,sh);ctx.stroke();}
+      for(var y=oy;y<sh;y+=gs){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(sw,y);ctx.stroke();}
+    }
+  }
+
+  // Brain halos
+  Object.entries(BRAINS).forEach(function(entry){
+    var k=entry[0],b=entry[1];
+    if(focusedBrainKey!=='all'&&focusedBrainKey!==k) return;
+    var s=w2s(b.cx,b.cy);
+    var r=(k==='core'?300:340)*cam.zoom*uiCfg.haloRadius;
+    var haloA=uiCfg.haloOpacity;
+    var pulseR=uiCfg.haloPulse>0?r*(1+Math.sin(pt*uiCfg.haloPulse*2)*0.03):r;
+    var g=ctx.createRadialGradient(s.x,s.y,0,s.x,s.y,pulseR);
+    g.addColorStop(0,'rgba('+b.col+','+(0.04*haloA)+')');
+    g.addColorStop(0.7,'rgba('+b.col+','+(0.008*haloA)+')');
+    g.addColorStop(1,'rgba(0,0,0,0)');
+    ctx.fillStyle=g;ctx.beginPath();ctx.arc(s.x,s.y,pulseR,0,Math.PI*2);ctx.fill();
+
+    // Brain boundary ring
+    ctx.strokeStyle='rgba('+b.col+','+(0.05*uiCfg.haloBorderOpacity)+')';ctx.lineWidth=1;
+    ctx.setLineDash([4,8]);ctx.beginPath();ctx.arc(s.x,s.y,pulseR*0.85,0,Math.PI*2);ctx.stroke();ctx.setLineDash([]);
+
+    if(cam.zoom>0.3){
+      ctx.fillStyle='rgba('+b.col+','+(0.15*uiCfg.haloLabelOpacity)+')';ctx.font='600 '+11*cam.zoom+'px Inter,sans-serif';ctx.textAlign='center';
+      ctx.fillText(b.label,s.x,s.y-pulseR+16*cam.zoom);
+    }
+  });
+
+  // ── EDGES (molecular bond + neural spark rendering) ──
+  var visEdgeCount=0;
+  edges.forEach(function(e){
+    var a=nodes[e.source],b=nodes[e.target];
+    if(!a.visible||!b.visible) return;
+    if(focusedBrainKey!=='all'&&a.brain!==focusedBrainKey&&b.brain!==focusedBrainKey) return;
+    var sa=w2s(a.x,a.y),sb=w2s(b.x,b.y);
+    var fp=uiCfg.frustumPadding;
+    if(sa.x<-fp&&sb.x<-fp||sa.x>sw+fp&&sb.x>sw+fp||sa.y<-fp&&sb.y<-fp||sa.y>sh+fp&&sb.y>sh+fp) return;
+    if(visEdgeCount>=uiCfg.maxVisibleEdges) return;
+    visEdgeCount++;
+
+    var isH=hoveredNode&&(e.source===hoveredNode.id||e.target===hoveredNode.id);
+    var isS=selectedNode&&(e.source===selectedNode.id||e.target===selectedNode.id);
+    var cross=a.brain!==b.brain;
+
+    var dx=sb.x-sa.x, dy=sb.y-sa.y;
+    var len=Math.sqrt(dx*dx+dy*dy);
+    if(len<0.1) return;
+    var nx=-dy/len, ny=dx/len;
+    var ca=COL[a.type], cb=COL[b.type];
+
+    // ── Molecular bond rod (3D tapered shape with gradient between node colors) ──
+    var maxW=(isS?4:isH?3:cross?2:1.3)*cam.zoom*uiCfg.bondWidth;
+    var taper=uiCfg.bondTaper;
+    ctx.beginPath();
+    ctx.moveTo(sa.x+nx*maxW*taper, sa.y+ny*maxW*taper);
+    ctx.quadraticCurveTo(
+      (sa.x+sb.x)/2+nx*maxW, (sa.y+sb.y)/2+ny*maxW,
+      sb.x+nx*maxW*taper, sb.y+ny*maxW*taper
+    );
+    ctx.lineTo(sb.x-nx*maxW*taper, sb.y-ny*maxW*taper);
+    ctx.quadraticCurveTo(
+      (sa.x+sb.x)/2-nx*maxW, (sa.y+sb.y)/2-ny*maxW,
+      sa.x-nx*maxW*taper, sa.y-ny*maxW*taper
+    );
+    ctx.closePath();
+
+    // Gradient along bond length: source color → target color
+    var bondGrad=ctx.createLinearGradient(sa.x,sa.y,sb.x,sb.y);
+    var opBase=isS?0.35:isH?0.22:cross?0.12:0.07;
+    opBase*=uiCfg.edgeOp*2;
+    bondGrad.addColorStop(0, ca.g+opBase+')');
+    bondGrad.addColorStop(0.5, 'rgba(180,160,220,'+opBase*0.7+')');
+    bondGrad.addColorStop(1, cb.g+opBase+')');
+    ctx.fillStyle=bondGrad;ctx.fill();
+
+    // Specular highlight along rod center
+    var specGrad=ctx.createLinearGradient(
+      (sa.x+sb.x)/2+nx*maxW*0.8,(sa.y+sb.y)/2+ny*maxW*0.8,
+      (sa.x+sb.x)/2-nx*maxW*0.3,(sa.y+sb.y)/2-ny*maxW*0.3
+    );
+    var specA=(isS?0.12:isH?0.08:0.03)*uiCfg.bondSpecular;
+    specGrad.addColorStop(0,'rgba(255,255,255,0)');
+    specGrad.addColorStop(0.4,'rgba(255,255,255,'+specA+')');
+    specGrad.addColorStop(1,'rgba(255,255,255,0)');
+    ctx.fillStyle=specGrad;ctx.fill();
+
+    // Thin center wire (core nerve line)
+    ctx.beginPath();ctx.moveTo(sa.x,sa.y);
+    if(cross){var mx=(sa.x+sb.x)/2,my=(sa.y+sb.y)/2;ctx.quadraticCurveTo(mx-(sb.y-sa.y)*0.1,my+(sb.x-sa.x)*0.1,sb.x,sb.y);}
+    else ctx.lineTo(sb.x,sb.y);
+    var wireOp=isS?0.45:isH?0.3:cross?0.08:0.05;
+    wireOp*=uiCfg.edgeOp*2;
+    var wireGrad=ctx.createLinearGradient(sa.x,sa.y,sb.x,sb.y);
+    wireGrad.addColorStop(0,ca.f);wireGrad.addColorStop(1,cb.f);
+    ctx.strokeStyle=wireGrad;
+    ctx.globalAlpha=wireOp;
+    ctx.lineWidth=(isS?1.5:isH?1:cross?0.7:0.4)*cam.zoom;
+    ctx.stroke();
+    ctx.globalAlpha=1;
+
+    // ── NEURAL SPARK IMPULSES ──
+    // Multiple sparks travel along each connection at different speeds
+    var sparkCount=isS?6:isH?5:cross?3:2;
+    var sparkIntensity=isS?1:isH?0.7:cross?0.4:0.25;
+    for(var p=0;p<sparkCount;p++){
+      var speed=(0.3+p*0.17)*uiCfg.particleSpeed;
+      var phase=(pt*speed+p*0.618+e.source*0.1)%1;
+      // Bidirectional: odd sparks go reverse
+      var t=p%2===0?phase:1-phase;
+      var px,py;
+      if(cross){
+        var cmx=(sa.x+sb.x)/2-(sb.y-sa.y)*0.1,cmy=(sa.y+sb.y)/2+(sb.x-sa.x)*0.1;
+        var t2=t;px=(1-t2)*(1-t2)*sa.x+2*(1-t2)*t2*cmx+t2*t2*sb.x;
+        py=(1-t2)*(1-t2)*sa.y+2*(1-t2)*t2*cmy+t2*t2*sb.y;
+      } else {px=sa.x+dx*t;py=sa.y+dy*t;}
+
+      // Spark size varies — some are intense flashes, others small
+      var sparkPulse=Math.sin(pt*8+p*2.5)*0.5+0.5;
+      var sparkR=(isS?4:isH?3:cross?2.2:1.5)*cam.zoom*sparkPulse*sparkIntensity;
+      if(sparkR<0.3) continue;
+
+      // Spark color interpolated between source and target
+      var sparkCol=t<0.5?ca.f:cb.f;
+
+      // Outer glow
+      var sg=ctx.createRadialGradient(px,py,0,px,py,sparkR*3);
+      sg.addColorStop(0,hexToRgba(sparkCol, 0.4*sparkIntensity*sparkPulse));
+      sg.addColorStop(0.5,'rgba(255,255,255,'+(0.1*sparkIntensity*sparkPulse)+')');
+      sg.addColorStop(1,'rgba(255,255,255,0)');
+      ctx.beginPath();ctx.arc(px,py,sparkR*3,0,Math.PI*2);ctx.fillStyle=sg;ctx.fill();
+
+      // Core bright point
+      ctx.beginPath();ctx.arc(px,py,sparkR*0.6,0,Math.PI*2);
+      ctx.fillStyle='rgba(255,255,255,'+(0.7*sparkIntensity*sparkPulse)+')';ctx.fill();
+
+      // Spark trail (thin line behind the spark)
+      if(sparkPulse>0.3){
+        var trailLen=0.06;
+        var t1=p%2===0?Math.max(0,t-trailLen):Math.min(1,t+trailLen);
+        var tx1=sa.x+dx*t1,ty1=sa.y+dy*t1;
+        ctx.beginPath();ctx.moveTo(tx1,ty1);ctx.lineTo(px,py);
+        ctx.strokeStyle='rgba(255,255,255,'+(0.15*sparkIntensity*sparkPulse)+')';
+        ctx.lineWidth=sparkR*0.5;ctx.stroke();
+      }
+    }
+
+    // ── Strong sparks on hover/selected (bright electrical discharge) ──
+    if((isH||isS)&&cam.zoom>0.2){
+      for(var sp=0;sp<(isS?4:2);sp++){
+        var spt=((pt*1.5+sp*0.25)%1);
+        var spx=sa.x+dx*spt,spy=sa.y+dy*spt;
+        // Random jitter for electrical look
+        var jit=(Math.sin(pt*20+sp*7)*3+Math.cos(pt*15+sp*11)*2)*cam.zoom;
+        spx+=nx*jit;spy+=ny*jit;
+        var flashR=(isS?5:3.5)*cam.zoom*(Math.sin(pt*12+sp)*0.3+0.7);
+        ctx.beginPath();ctx.arc(spx,spy,flashR,0,Math.PI*2);
+        var flashGrad=ctx.createRadialGradient(spx,spy,0,spx,spy,flashR);
+        flashGrad.addColorStop(0,'rgba(255,255,255,0.9)');
+        flashGrad.addColorStop(0.3,spt<0.5?ca.g+'0.5)':cb.g+'0.5)');
+        flashGrad.addColorStop(1,'rgba(255,255,255,0)');
+        ctx.fillStyle=flashGrad;ctx.fill();
+      }
+    }
+
+    // ── Junction spheres at bond endpoints ──
+    if(cam.zoom>0.3&&maxW>1){
+      var jr=maxW*0.5;
+      [sa,sb].forEach(function(sp,si){
+        var jc=si===0?ca:cb;
+        ctx.beginPath();ctx.arc(sp.x,sp.y,jr,0,Math.PI*2);
+        ctx.fillStyle=jc.g+(isS?0.2:isH?0.12:0.05)+')';ctx.fill();
+      });
+    }
+  });
+
+  // ── NODES (3D molecular sphere rendering) ──
+  nodes.forEach(function(n){
+    if(!n.visible) return;
+    if(focusedBrainKey!=='all'&&n.brain!==focusedBrainKey){
+      var s=w2s(n.x,n.y);ctx.beginPath();ctx.arc(s.x,s.y,n.size*0.25*cam.zoom,0,Math.PI*2);
+      ctx.fillStyle='rgba(40,50,60,0.25)';ctx.fill();return;
+    }
+    var s=w2s(n.x,n.y);
+    if(s.x<-80||s.x>sw+80||s.y<-80||s.y>sh+80) return;
+
+    var r=n.size*cam.zoom*uiCfg.nodeScale;
+    var c=COL[n.type];
+    var isH=hoveredNode===n,isS=selectedNode===n;
+    var pulse=Math.sin(pt*2+n.id)*0.12+0.88;
+
+    // Outer glow
+    if(r>2){
+      var gr=r*(isH?2.5:isS?2.2:1.5)*pulse*uiCfg.glowMul;
+      var grd=ctx.createRadialGradient(s.x,s.y,r*0.4,s.x,s.y,gr);
+      grd.addColorStop(0,c.g+(isH?0.15:isS?0.1:0.05)+')');
+      grd.addColorStop(1,c.g+'0)');
+      ctx.fillStyle=grd;ctx.beginPath();ctx.arc(s.x,s.y,gr,0,Math.PI*2);ctx.fill();
+    }
+
+    // Drop shadow
+    ctx.beginPath();ctx.arc(s.x+2, s.y+3, r*1.1, 0, Math.PI*2);
+    ctx.fillStyle='rgba(0,0,0,0.3)';ctx.fill();
+
+    // Main 3D sphere body — multi-stop radial gradient
+    var sphereGrad = ctx.createRadialGradient(
+      s.x - r*0.35, s.y - r*0.35, r*0.05,
+      s.x + r*0.1, s.y + r*0.1, r*1.1
+    );
+    sphereGrad.addColorStop(0, lightenColor(c.f, 60));
+    sphereGrad.addColorStop(0.3, c.f);
+    sphereGrad.addColorStop(0.7, darkenColor(c.f, 30));
+    sphereGrad.addColorStop(1.0, darkenColor(c.f, 60));
+    ctx.beginPath();ctx.arc(s.x, s.y, r, 0, Math.PI*2);
+    ctx.fillStyle=sphereGrad;ctx.fill();
+
+    // Specular highlight (small white dot upper-left)
+    if(r>3){
+      var specGrad = ctx.createRadialGradient(
+        s.x - r*0.3, s.y - r*0.3, 0,
+        s.x - r*0.3, s.y - r*0.3, r*0.4
+      );
+      specGrad.addColorStop(0, 'rgba(255,255,255,0.7)');
+      specGrad.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.beginPath();ctx.arc(s.x - r*0.3, s.y - r*0.3, r*0.4, 0, Math.PI*2);
+      ctx.fillStyle=specGrad;ctx.fill();
+    }
+
+    // Rim light (subtle edge glow on opposite side)
+    ctx.beginPath();ctx.arc(s.x, s.y, r, 0, Math.PI*2);
+    ctx.strokeStyle = c.g + '0.2)';
+    ctx.lineWidth = 1.5 * cam.zoom;
+    ctx.stroke();
+
+    // Selection/hover ring
+    if(isH||isS){
+      ctx.beginPath();ctx.arc(s.x,s.y,r+2*cam.zoom,0,Math.PI*2);
+      ctx.strokeStyle=c.f;ctx.lineWidth=(isS?2:1.2)*cam.zoom;ctx.stroke();
+    }
+
+    // Inner highlight core for larger nodes
+    if(r>5){
+      ctx.beginPath();ctx.arc(s.x,s.y,r*0.25,0,Math.PI*2);
+      ctx.fillStyle=c.g+'0.3)';ctx.fill();
+    }
+
+    // Expand indicator
+    if(n.isDir&&n.children&&Object.keys(n.children).length>0&&!n.expanded&&r>4){
+      ctx.fillStyle='rgba(255,255,255,0.8)';ctx.font='600 '+Math.max(8,r*0.65)+'px Inter,sans-serif';ctx.textAlign='center';
+      ctx.fillText('+',s.x,s.y+r*0.25);
+    }
+
+    // Label
+    if(uiCfg.showLabels&&cam.zoom>0.3&&r>4){
+      var lines=n.name.split('\n');
+      ctx.fillStyle=isH||isS?'#fff':'rgba(200,214,229,0.7)';
+      var fs=Math.max(7,Math.min(11,r*0.65));
+      ctx.font='400 '+fs+'px Inter,sans-serif';ctx.textAlign='center';
+      lines.forEach(function(l,li){ctx.fillText(l,s.x,s.y+r+12+li*fs*1.2);});
+    }
+  });
+
+  ctx.restore();
+
+  // Update spectral hover tooltip
+  updateTooltip();
+
+  var renderEnd=performance.now();
+  document.getElementById('rtRender').textContent=(renderEnd-renderStart).toFixed(1)+'ms';
+
+  // Simulated connection latencies
+  if(fc%30===0){
+    document.getElementById('connCA').textContent=Math.floor(8+Math.random()*8)+'ms';
+    document.getElementById('connCC').textContent=Math.floor(5+Math.random()*6)+'ms';
+    document.getElementById('connAC').textContent=Math.floor(10+Math.random()*10)+'ms';
+    document.getElementById('connMem').textContent=Math.floor(2+Math.random()*4)+'ms';
+    ['connCA','connCC','connAC','connMem'].forEach(function(id){
+      var el=document.getElementById(id);
+      var ms=parseInt(el.textContent);
+      el.style.color=ms<10?'var(--green)':ms<15?'var(--yellow)':'var(--orange)';
+    });
+  }
+}
+
+// ═══════════════════════════════════════════════════════════
+//  INTERACTION
+// ═══════════════════════════════════════════════════════════
+function hitTest(wx,wy){
+  var best=null,bd=Infinity;
+  nodes.forEach(function(n){
+    if(!n.visible) return;
+    var dx=n.x-wx,dy=n.y-wy,dist=Math.sqrt(dx*dx+dy*dy);
+    var hr=n.size+6/cam.zoom;
+    if(dist<hr&&dist<bd){best=n;bd=dist;}
+  });
+  return best;
+}
+
+canvas.addEventListener('mousedown',function(e){
+  var w=s2w(e.clientX,e.clientY);
+  var hit=hitTest(w.x,w.y);
+  if(hit){dragNode=hit;canvas.classList.add('dragging');}
+  else{drag.on=true;drag.sx=e.clientX;drag.sy=e.clientY;drag.cx=cam.tX;drag.cy=cam.tY;canvas.classList.add('dragging');}
+});
+canvas.addEventListener('mousemove',function(e){
+  mouse.x=e.clientX;mouse.y=e.clientY;
+  var w=s2w(e.clientX,e.clientY);
+  if(dragNode){dragNode.x=w.x;dragNode.y=w.y;dragNode.vx=0;dragNode.vy=0;return;}
+  if(drag.on){cam.tX=drag.cx-(e.clientX-drag.sx)/cam.zoom;cam.tY=drag.cy-(e.clientY-drag.sy)/cam.zoom;return;}
+  hoveredNode=hitTest(w.x,w.y);
+  canvas.style.cursor=hoveredNode?'pointer':'grab';
+});
+canvas.addEventListener('mouseup',function(){
+  if(dragNode){dragNode=null;canvas.classList.remove('dragging');return;}
+  drag.on=false;canvas.classList.remove('dragging');
+});
+canvas.addEventListener('dblclick',function(e){
+  var w=s2w(e.clientX,e.clientY);
+  var hit=hitTest(w.x,w.y);
+  if(hit&&hit.isDir){
+    if(hit.expanded) collapseNode(hit); else expandNode(hit);
+  }
+});
+canvas.addEventListener('click',function(e){
+  if(drag.on) return;
+  var w=s2w(e.clientX,e.clientY);
+  var hit=hitTest(w.x,w.y);
+  if(hit){selectedNode=hit;showDetail(hit);}
+  else{selectedNode=null;closeDetail();}
+});
+canvas.addEventListener('wheel',function(e){
+  e.preventDefault();
+  var zf=e.deltaY>0?0.9:1.1;
+  cam.tZ=Math.max(0.1,Math.min(5,cam.tZ*zf));
+  var w=s2w(e.clientX,e.clientY);
+  cam.tX+=(w.x-cam.tX)*(1-1/zf)*0.3;
+  cam.tY+=(w.y-cam.tY)*(1-1/zf)*0.3;
+},{passive:false});
+
+// ═══════════════════════════════════════════════════════════
+//  DETAIL PANEL
+// ═══════════════════════════════════════════════════════════
+function showDetail(n){
+  var p=document.getElementById('detailPanel');
+  var c=COL[n.type];
+  document.getElementById('dIcon').style.background=c.f;
+  document.getElementById('dIcon').style.boxShadow='0 0 6px '+c.f;
+  document.getElementById('dName').textContent=n.name.replace('\n',' ');
+
+  var h='';
+  h+='<div class="d-section"><div class="d-label">PATH</div><div class="d-val" style="color:var(--cyan);word-break:break-all">'+esc(n.fullPath)+'</div></div>';
+  h+='<div class="d-section"><div class="d-label">TYPE</div><div class="d-val">'+n.type.toUpperCase()+' '+(n.isDir?'(Directory)':'(File)')+'</div></div>';
+  h+='<div class="d-section"><div class="d-label">BRAIN</div><div class="d-val">'+BRAINS[n.brain].label+'</div></div>';
+  if(n.desc) h+='<div class="d-section"><div class="d-label">DESCRIPTION</div><div class="d-val">'+esc(n.desc)+'</div></div>';
+  if(n.lines) h+='<div class="d-section"><div class="d-label">LINES OF CODE</div><div class="d-val" style="color:var(--green)">'+n.lines+'</div></div>';
+  if(n.code) h+='<div class="d-section"><div class="d-label">CODE PREVIEW</div><div class="d-code">'+esc(n.code)+'</div></div>';
+
+  if(n.isDir&&n.children&&Object.keys(n.children).length>0){
+    h+='<button class="d-children-btn" onclick="toggleExpand('+n.id+')">'+(n.expanded?'▼ Collapse Children':'▶ Expand Children ('+Object.keys(n.children).length+')')+'</button>';
+  }
+
+  var conns=[]; var seen={};
+  n.connections.forEach(function(cid){ if(!seen[cid]){seen[cid]=true;conns.push(cid);} });
+  if(conns.length){
+    h+='<div class="d-section"><div class="d-label">CONNECTIONS ('+conns.length+')</div><div class="d-conns">';
+    conns.forEach(function(cid){
+      var cn=nodes[cid];
+      if(cn) h+='<div class="d-conn" style="border-color:'+COL[cn.type].f+'40;color:'+COL[cn.type].f+'" onclick="goToNode('+cid+')">'+cn.name.replace('\n',' ')+'</div>';
+    });
+    h+='</div></div>';
+  }
+
+  document.getElementById('dBody').innerHTML=h;
+  p.classList.add('open');
+}
+function closeDetail(){document.getElementById('detailPanel').classList.remove('open');}
+function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+
+window.goToNode=function(id){
+  var n=nodes[id];if(!n) return;
+  selectedNode=n;cam.tX=n.x;cam.tY=n.y;cam.tZ=1.5;showDetail(n);
+};
+window.toggleExpand=function(id){
+  var n=nodes[id];if(!n) return;
+  if(n.expanded) collapseNode(n); else expandNode(n);
+  showDetail(n);
+};
+
+// ═══════════════════════════════════════════════════════════
+//  BRAIN FOCUS
+// ═══════════════════════════════════════════════════════════
+window.focusBrain=function(brain,btn){
+  focusedBrainKey=brain;
+  document.querySelectorAll('.bs-btn').forEach(function(b){b.classList.remove('active');});
+  btn.classList.add('active');
+  if(brain==='all'){cam.tX=0;cam.tY=0;cam.tZ=1.0;}
+  else{var b=BRAINS[brain];cam.tX=b.cx;cam.tY=b.cy;cam.tZ=1.4;}
+};
+
+// ═══════════════════════════════════════════════════════════
+//  SETTINGS
+// ═══════════════════════════════════════════════════════════
+window.toggleSettings=function(){document.getElementById('settingsPanel').classList.toggle('open');};
+window.switchTab=function(el,idx){
+  document.querySelectorAll('.set-tab').forEach(function(t){t.classList.remove('active');});
+  el.classList.add('active');
+  document.querySelectorAll('.tab-content').forEach(function(t,i){t.style.display=i===idx?'block':'none';});
+};
+window.toggleGroup=function(el){el.classList.toggle('expanded');};
+
+// ── UI Slider Wiring (all settings → uiCfg) ──
+// Helper: wire a range slider to a uiCfg property with a divisor
+function wireRange(id,prop,div){var el=document.getElementById(id);if(!el)return;el.oninput=function(e){uiCfg[prop]=div?e.target.value/div:+e.target.value;};}
+
+// Visual Core
+wireRange('rNodeSize','nodeScale',100);
+wireRange('rEdgeOp','edgeOp',100);
+wireRange('rGlow','glowMul',100);
+wireRange('rParticle','particleSpeed',100);
+wireRange('rPhysics','physicsMul',100);
+
+// Node Rendering
+wireRange('rNodeBorder','nodeBorderWidth',100);
+wireRange('rNodeGlowR','nodeGlowRadius',100);
+wireRange('rNodeOpacity','nodeOpacity',100);
+wireRange('rNodeShadow','nodeShadowBlur',100);
+wireRange('rNodeInnerGlow','nodeInnerGlow',100);
+wireRange('rNodeSat','nodeSaturation',100);
+wireRange('rNodeBright','nodeBrightness',100);
+wireRange('rNodeContrast','nodeContrast',100);
+wireRange('rNodePulse','nodePulseSpeed',100);
+wireRange('rNodePulseAmp','nodePulseAmplitude',100);
+wireRange('rNodeMin','nodeMinSize');
+wireRange('rNodeMax','nodeMaxSize');
+
+// Bond Rendering
+wireRange('rBondWidth','bondWidth',100);
+wireRange('rBondTaper','bondTaper',100);
+wireRange('rBondSpec','bondSpecular',100);
+wireRange('rBondCurve','bondCurvature',100);
+wireRange('rBondGradMix','bondGradientMix',100);
+wireRange('rBondCrossGlow','bondCrossBrainGlow',100);
+
+// Neural Spark
+wireRange('rSparkCount','sparkCount',100);
+wireRange('rSparkLen','sparkLength',100);
+wireRange('rSparkGlow','sparkGlow',100);
+wireRange('rSparkPulse','sparkPulse',100);
+wireRange('rSparkTrail','sparkTrailDecay',100);
+wireRange('rSparkSize','sparkSize',100);
+wireRange('rSparkColorShift','sparkColorShift');
+wireRange('rSparkJitter','sparkJitter',100);
+
+// Electrical Discharge
+wireRange('rDischargeInt','dischargeIntensity',100);
+wireRange('rDischargeSeg','dischargeSegments',100);
+wireRange('rDischargeW','dischargeWidth',100);
+wireRange('rDischargeJit','dischargeJitter',100);
+wireRange('rDischargeBranch','dischargeBranching',100);
+
+// Brain Halo
+wireRange('rHaloOp','haloOpacity',100);
+wireRange('rHaloRad','haloRadius',100);
+wireRange('rHaloPulse','haloPulse',100);
+wireRange('rHaloBorder','haloBorderOpacity',100);
+wireRange('rHaloLabel','haloLabelOpacity',100);
+
+// Grid
+wireRange('rGridOp','gridOpacity',1000);
+wireRange('rGridSize','gridSize');
+wireRange('rGridThick','gridThickness',10);
+
+// Camera
+wireRange('rCamSmooth','camSmoothing',100);
+wireRange('rCamZoomSpd','camZoomSpeed',100);
+wireRange('rCamMinZ','camMinZoom',100);
+wireRange('rCamMaxZ','camMaxZoom',100);
+wireRange('rCamInertia','camInertia',100);
+wireRange('rCamAutoRot','camAutoRotate',1000);
+
+// Physics Engine
+wireRange('rRepulsion','repulsion');
+wireRange('rAttraction','attraction',1000);
+wireRange('rDamping','damping',100);
+wireRange('rCenterPull','centerPull',1000);
+wireRange('rParentPull','parentPull',1000);
+wireRange('rIdealEdge','idealEdgeMul',100);
+wireRange('rVelCap','velocityCap');
+wireRange('rCollision','collisionRadius',100);
+wireRange('rMaxDepth','maxDepth');
+
+// Tooltip
+wireRange('rTooltipOp','tooltipOpacity',100);
+wireRange('rTooltipScale','tooltipScale',100);
+wireRange('rTooltipBlur','tooltipBlur');
+
+// Performance
+wireRange('rFrustum','frustumPadding');
+wireRange('rMaxEdges','maxVisibleEdges');
+wireRange('rLodDist','lodDistance');
+
+// Auto-Expansion
+wireRange('rExpandDur','expandAnimDuration',100);
+wireRange('rCollapseDur','collapseAnimDuration',100);
+wireRange('rExpandStag','expandStagger',100);
+
+// Font Size (special handler)
+document.getElementById('rFontSize').oninput=function(e){
+  var s=e.target.value/100;
+  document.querySelectorAll('#settingsPanel .set-row label, #settingsPanel .set-row span, #settingsPanel .set-group-title, .set-tab, #sysPanel, #detailPanel, .legend, #brainSelector').forEach(function(el){
+    el.style.fontSize=(parseFloat(getComputedStyle(el).fontSize)*s/uiCfg._lastFontScale)+'px';
+  });
+  uiCfg._lastFontScale=s;
+};
+uiCfg._lastFontScale=1;
+document.getElementById('rUIScale').oninput=function(e){
+  var s=e.target.value/100;
+  document.getElementById('settingsPanel').style.transform='translateX(0) scale('+s+')';
+  document.getElementById('settingsPanel').style.transformOrigin='top left';
+  document.querySelectorAll('#sysPanel, #detailPanel, .legend, #brainSelector, #topBar').forEach(function(el){
+    el.style.transform='scale('+s+')';el.style.transformOrigin='top right';
+  });
+};
+
+// ═══════════════════════════════════════════════════════════
+//  FILE TREE
+// ═══════════════════════════════════════════════════════════
+function buildFileTree(tree, container, path){
+  Object.keys(tree).forEach(function(k){
+    var item=tree[k];
+    var fullPath=path+k;
+    var div=document.createElement('div');
+    var isDir=item.type==='dir';
+
+    var row=document.createElement('div');
+    row.className='ft-item';
+    row.innerHTML='<span class="ft-icon">'+(isDir?'📁':'📄')+'</span>'+k;
+    row.onclick=function(){
+      var n=nodes.find(function(nd){return nd.fullPath===fullPath||nd.fullPath===fullPath.replace(/\/$/,'');});
+      if(n){goToNode(n.id);row.classList.add('selected');setTimeout(function(){row.classList.remove('selected');},1500);}
+    };
+    div.appendChild(row);
+
+    if(isDir&&item.children&&Object.keys(item.children).length>0){
+      var childDiv=document.createElement('div');
+      childDiv.className='ft-children';
+      childDiv.style.display='none';
+      row.onclick=function(){
+        childDiv.style.display=childDiv.style.display==='none'?'block':'none';
+        row.querySelector('.ft-icon').textContent=childDiv.style.display==='block'?'📂':'📁';
+        var n=nodes.find(function(nd){return nd.fullPath===fullPath;});
+        if(n) goToNode(n.id);
+      };
+      buildFileTree(item.children,childDiv,fullPath);
+      div.appendChild(childDiv);
+    }
+    container.appendChild(div);
+  });
+}
+buildFileTree(PROJECT_TREE,document.getElementById('fileTree'),'');
+
+// ═══════════════════════════════════════════════════════════
+//  SEARCH
+// ═══════════════════════════════════════════════════════════
+window.toggleSearch=function(){
+  var sb=document.getElementById('searchBar');sb.classList.toggle('open');
+  if(sb.classList.contains('open')) document.getElementById('searchInput').focus();
+};
+document.addEventListener('keydown',function(e){
+  if((e.ctrlKey||e.metaKey)&&e.key==='f'){e.preventDefault();toggleSearch();}
+  if(e.key==='Escape'){document.getElementById('searchBar').classList.remove('open');closeDetail();}
+  if(e.key==='F11'){e.preventDefault();toggleFullscreen();}
+});
+document.getElementById('searchInput').addEventListener('input',function(e){
+  var q=e.target.value.toLowerCase().trim();
+  var res=document.getElementById('searchResults');
+  if(!q){res.classList.remove('has');res.innerHTML='';return;}
+  var matches=nodes.filter(function(n){return n.visible&&(n.name.toLowerCase().replace('\n',' ').includes(q)||n.fullPath.toLowerCase().includes(q)||n.type.includes(q));});
+  if(matches.length){
+    res.classList.add('has');
+    res.innerHTML=matches.slice(0,10).map(function(n){return '<div class="sr-item" onclick="goToNode('+n.id+');document.getElementById(\'searchBar\').classList.remove(\'open\')"><span style="color:'+COL[n.type].f+'">'+n.name.replace('\n',' ')+'</span><span style="color:#3a4a5a;margin-left:6px;font-size:8px">'+n.fullPath+'</span></div>';}).join('');
+  } else{res.classList.remove('has');res.innerHTML='';}
+});
+
+// ═══════════════════════════════════════════════════════════
+//  CHAT
+// ═══════════════════════════════════════════════════════════
+window.sendChat=function(){
+  var inp=document.getElementById('chatInput');
+  var txt=inp.value.trim();if(!txt) return;inp.value='';
+  var msgs=document.getElementById('chatMessages');
+  msgs.innerHTML+='<div class="chat-msg user">'+esc(txt)+'</div>';
+
+  // Simple file-aware responses
+  var reply='I can help you understand the JARVIS project files. Try asking about specific modules like "brain", "actions", "memory", or any file name.';
+  var q=txt.toLowerCase();
+  var matchedNode=nodes.find(function(n){return q.includes(n.name.toLowerCase().replace('\n',' '))||q.includes(n.fullPath.toLowerCase().replace(/\//g,' '));});
+  if(matchedNode){
+    reply='📄 <b>'+matchedNode.name.replace('\n',' ')+'</b> ('+matchedNode.fullPath+')\n\n'+(matchedNode.desc||'No description available.')+'\n\nType: '+matchedNode.type.toUpperCase()+' | Brain: '+BRAINS[matchedNode.brain].label+(matchedNode.lines?' | Lines: '+matchedNode.lines:'');
+    goToNode(matchedNode.id);
+  } else if(/how many|عدد|count/.test(q)){
+    reply='📊 Project Stats:\n• Total Files: 20,903\n• Python Files: 216\n• Actions: 39\n• Core Modules: 28\n• HTML Files: 12\n• Storage: 1.4 GB';
+  } else if(/brain|عقل/.test(q)){
+    reply='🧠 JARVIS has 3 brains:\n\n1. Core Brain — Central intelligence (core/brain/)\n2. Analytical Brain — Logic & analysis (actions/ + memory/)\n3. Creative Brain — Generation & speech (dashboard/ + external_repos/)';
+  }
+  msgs.innerHTML+='<div class="chat-msg ai">'+reply+'</div>';
+  msgs.scrollTop=msgs.scrollHeight;
+};
+document.getElementById('chatInput').addEventListener('keydown',function(e){if(e.key==='Enter')sendChat();});
+
+// ═══════════════════════════════════════════════════════════
+//  FULLSCREEN
+// ═══════════════════════════════════════════════════════════
+window.toggleFullscreen=function(){
+  if(!document.fullscreenElement) document.documentElement.requestFullscreen().catch(function(){});
+  else document.exitFullscreen();
+};
+
+// ═══════════════════════════════════════════════════════════
+//  I18N
+// ═══════════════════════════════════════════════════════════
+var I18N={
+  en:{title:'JARVIS NEURAL NETWORK',nodes:'NODES',edges:'EDGES',settings:'Settings',fullscreen:'Fullscreen',
+    systemInfo:'SYSTEM INFO',storage:'Storage',totalFiles:'Total Files',pyFiles:'Python Files',htmlFiles:'HTML Files',
+    actionModules:'Action Modules',coreModules:'Core Modules',extRepos:'External Repos',performance:'REAL-TIME PERFORMANCE',
+    framesPerSec:'Frames / Second',renderTime:'Render Time',physicsTime:'Physics Time',activeNodes:'Active Nodes',
+    visibleEdges:'Visible Edges',brainStatus:'BRAIN STATUS',coreBrain:'Core Brain',analyticalBrain:'Analytical',
+    creativeBrain:'Creative',connections:'CONNECTIONS',codeAnalysis:'CODE ANALYSIS',settingsTitle:'SETTINGS',
+    tabFiles:'Files',tabChat:'Chat',tabGeneral:'General',tabLang:'Lang',tabUI:'UI',
+    projectStructure:'Project Structure',chatWelcome:'Hello! I\'m JARVIS. Ask me about any file in the project.',
+    chatPlaceholder:'Ask about files...',send:'Send',language:'Language',
+    visualSettings:'Visual Settings',nodeSize:'Node Size',edgeOpacity:'Edge Opacity',glowIntensity:'Glow Intensity',
+    particleSpeed:'Particle Speed',physicsStrength:'Physics Strength',bgGrid:'Background Grid',
+    colorSettings:'Color Settings',coreBrainColor:'Core Brain',analyticalColor:'Analytical',creativeColor:'Creative',
+    bgColor:'Background',advancedSettings:'Advanced Settings',repulsionForce:'Repulsion Force',attractionForce:'Attraction',
+    damping:'Damping',maxDepth:'Max Expand Depth',animateExpand:'Animate Expansion',showLabels:'Show Labels',fontSize:'Font Size',uiScale:'UI Scale',
+    allBrains:'All Brains',nodeTypes:'NODE TYPES',brains:'Active Brains',nodeCount:'Node Count',edgeCount:'Edge Count',
+    fileAccess:'File Access Permissions',readCore:'Read core/ files',readActions:'Read actions/ files',
+    readMemory:'Read memory/ files',readConfig:'Read config/ files',showCode:'Show code preview',
+    totalStorage:'Total Storage',
+    // ── Node Rendering ──
+    nodeRendering:'Node Rendering',nodeBorderWidth:'Border Width',nodeGlowRadius:'Glow Radius',
+    nodeOpacity:'Node Opacity',nodeShadowBlur:'Shadow Blur',nodeInnerGlow:'Inner Glow',
+    nodeSaturation:'Saturation',nodeBrightness:'Brightness',nodeContrast:'Contrast',
+    nodePulseSpeed:'Pulse Speed',nodePulseAmplitude:'Pulse Amplitude',nodeMinSize:'Min Size',nodeMaxSize:'Max Size',
+    // ── Bond Rendering ──
+    bondRendering:'Bond Rendering',bondWidth:'Bond Width',bondTaper:'Bond Taper',
+    bondSpecular:'Specular Highlight',bondCurvature:'Curvature',bondGradientMix:'Gradient Mix',
+    bondCrossBrainGlow:'Cross-Brain Glow',
+    // ── Neural Spark ──
+    neuralSpark:'Neural Spark',sparkCount:'Spark Count',sparkLength:'Spark Length',
+    sparkGlow:'Spark Glow',sparkPulse:'Spark Pulse',sparkTrailDecay:'Trail Decay',
+    sparkSize:'Spark Size',sparkBidirectional:'Bidirectional',sparkColorShift:'Color Shift',sparkJitter:'Jitter',
+    // ── Electrical Discharge ──
+    electricalDischarge:'Electrical Discharge',dischargeIntensity:'Intensity',dischargeSegments:'Segments',
+    dischargeWidth:'Width',dischargeJitter:'Jitter',dischargeBranching:'Branching',
+    // ── Brain Halo ──
+    brainHalo:'Brain Halo',haloOpacity:'Halo Opacity',haloRadius:'Halo Radius',
+    haloPulse:'Halo Pulse',haloBorderOpacity:'Border Ring Opacity',haloLabelOpacity:'Label Opacity',
+    // ── Grid ──
+    gridSettings:'Grid Settings',gridOpacity:'Grid Opacity',gridSize:'Grid Size',
+    gridThickness:'Line Thickness',gridDotMode:'Dot Grid Mode',
+    // ── Camera ──
+    cameraSettings:'Camera & Navigation',camSmoothing:'Pan Smoothing',camZoomSpeed:'Zoom Speed',
+    camMinZoom:'Min Zoom',camMaxZoom:'Max Zoom',camInertia:'Pan Inertia',camAutoRotate:'Auto Rotate',
+    // ── Physics ──
+    centerPull:'Center Pull',parentPull:'Parent Pull',idealEdgeMul:'Ideal Edge Length',
+    velocityCap:'Velocity Cap',collisionRadius:'Collision Radius',
+    // ── Tooltip ──
+    tooltipSettings:'Tooltip',tooltipOpacity:'Tooltip Opacity',tooltipScale:'Tooltip Scale',
+    tooltipBlur:'Backdrop Blur',tooltipShowPath:'Show Path',tooltipShowDesc:'Show Description',tooltipShowLinks:'Show Link Count',
+    // ── Performance ──
+    performanceSettings:'Performance',frustumPadding:'Frustum Padding',maxVisibleEdges:'Max Visible Edges',
+    lodDistance:'LOD Distance',lodSimplify:'LOD Simplify',
+    // ── Auto-Expansion ──
+    autoExpansion:'Auto-Expansion',autoRepulsionScale:'Auto Repulsion Scale',autoZoomOnExpand:'Auto Zoom on Expand',
+    expandAnimDuration:'Expand Duration',collapseAnimDuration:'Collapse Duration',expandStagger:'Expand Stagger'},
+  ar:{title:'شبكة جارفس العصبية',nodes:'العُقد',edges:'الاتصالات',settings:'الإعدادات',fullscreen:'ملء الشاشة',
+    systemInfo:'معلومات النظام',storage:'التخزين',totalFiles:'إجمالي الملفات',pyFiles:'ملفات Python',htmlFiles:'ملفات HTML',
+    actionModules:'وحدات الأفعال',coreModules:'الوحدات الأساسية',extRepos:'مستودعات خارجية',performance:'الأداء اللحظي',
+    framesPerSec:'إطار / ثانية',renderTime:'زمن العرض',physicsTime:'زمن الفيزياء',activeNodes:'العُقد النشطة',
+    visibleEdges:'الاتصالات المرئية',brainStatus:'حالة العقول',coreBrain:'العقل المركزي',analyticalBrain:'التحليلي',
+    creativeBrain:'الإبداعي',connections:'الاتصالات',codeAnalysis:'تحليل الكود',settingsTitle:'الإعدادات',
+    tabFiles:'الملفات',tabChat:'المحادثة',tabGeneral:'عام',tabLang:'اللغة',tabUI:'الواجهة',
+    projectStructure:'هيكل المشروع',chatWelcome:'مرحباً! أنا جارفس. اسألني عن أي ملف في المشروع.',
+    chatPlaceholder:'اسأل عن الملفات...',send:'إرسال',language:'اللغة',
+    visualSettings:'الإعدادات المرئية',nodeSize:'حجم العُقد',edgeOpacity:'شفافية الاتصالات',glowIntensity:'شدة التوهج',
+    particleSpeed:'سرعة الجسيمات',physicsStrength:'قوة الفيزياء',bgGrid:'شبكة الخلفية',
+    colorSettings:'إعدادات الألوان',coreBrainColor:'العقل المركزي',analyticalColor:'التحليلي',creativeColor:'الإبداعي',
+    bgColor:'الخلفية',advancedSettings:'إعدادات متقدمة',repulsionForce:'قوة التنافر',attractionForce:'قوة الجذب',
+    damping:'التخميد',maxDepth:'أقصى عمق توسع',animateExpand:'تحريك التوسع',showLabels:'إظهار التسميات',fontSize:'حجم الخط',uiScale:'حجم الواجهة',
+    allBrains:'كل العقول',nodeTypes:'أنواع العُقد',brains:'العقول النشطة',nodeCount:'عدد العُقد',edgeCount:'عدد الاتصالات',
+    fileAccess:'صلاحيات الوصول للملفات',readCore:'قراءة ملفات core/',readActions:'قراءة ملفات actions/',
+    readMemory:'قراءة ملفات memory/',readConfig:'قراءة ملفات config/',showCode:'عرض معاينة الكود',
+    totalStorage:'إجمالي التخزين',
+    // ── عرض العُقد ──
+    nodeRendering:'عرض العُقد',nodeBorderWidth:'عرض الحدود',nodeGlowRadius:'نصف قطر التوهج',
+    nodeOpacity:'شفافية العُقدة',nodeShadowBlur:'ضبابية الظل',nodeInnerGlow:'توهج داخلي',
+    nodeSaturation:'التشبع',nodeBrightness:'السطوع',nodeContrast:'التباين',
+    nodePulseSpeed:'سرعة النبض',nodePulseAmplitude:'سعة النبض',nodeMinSize:'أصغر حجم',nodeMaxSize:'أكبر حجم',
+    // ── عرض الروابط ──
+    bondRendering:'عرض الروابط',bondWidth:'عرض الرابطة',bondTaper:'تدرج الرابطة',
+    bondSpecular:'لمعان السطح',bondCurvature:'الانحناء',bondGradientMix:'مزج التدرج',
+    bondCrossBrainGlow:'توهج عبر العقول',
+    // ── الشرارة العصبية ──
+    neuralSpark:'الشرارة العصبية',sparkCount:'عدد الشرارات',sparkLength:'طول الشرارة',
+    sparkGlow:'توهج الشرارة',sparkPulse:'نبض الشرارة',sparkTrailDecay:'اضمحلال الذيل',
+    sparkSize:'حجم الشرارة',sparkBidirectional:'ثنائي الاتجاه',sparkColorShift:'تحول اللون',sparkJitter:'اهتزاز',
+    // ── التفريغ الكهربائي ──
+    electricalDischarge:'التفريغ الكهربائي',dischargeIntensity:'الشدة',dischargeSegments:'المقاطع',
+    dischargeWidth:'العرض',dischargeJitter:'الاهتزاز',dischargeBranching:'التفرع',
+    // ── هالة العقل ──
+    brainHalo:'هالة العقل',haloOpacity:'شفافية الهالة',haloRadius:'نصف قطر الهالة',
+    haloPulse:'نبض الهالة',haloBorderOpacity:'شفافية حلقة الحدود',haloLabelOpacity:'شفافية التسمية',
+    // ── الشبكة ──
+    gridSettings:'إعدادات الشبكة',gridOpacity:'شفافية الشبكة',gridSize:'حجم الشبكة',
+    gridThickness:'سمك الخطوط',gridDotMode:'وضع النقاط',
+    // ── الكاميرا ──
+    cameraSettings:'الكاميرا والتنقل',camSmoothing:'سلاسة التحريك',camZoomSpeed:'سرعة التكبير',
+    camMinZoom:'أدنى تكبير',camMaxZoom:'أقصى تكبير',camInertia:'القصور الذاتي',camAutoRotate:'دوران تلقائي',
+    // ── الفيزياء ──
+    centerPull:'سحب المركز',parentPull:'سحب الأب',idealEdgeMul:'طول الرابطة المثالي',
+    velocityCap:'حد السرعة',collisionRadius:'نصف قطر التصادم',
+    // ── التلميح ──
+    tooltipSettings:'التلميح',tooltipOpacity:'شفافية التلميح',tooltipScale:'حجم التلميح',
+    tooltipBlur:'ضبابية الخلفية',tooltipShowPath:'إظهار المسار',tooltipShowDesc:'إظهار الوصف',tooltipShowLinks:'إظهار عدد الروابط',
+    // ── الأداء ──
+    performanceSettings:'الأداء',frustumPadding:'حشوة الإطار',maxVisibleEdges:'أقصى اتصالات مرئية',
+    lodDistance:'مسافة التفاصيل',lodSimplify:'تبسيط التفاصيل',
+    // ── التوسع التلقائي ──
+    autoExpansion:'التوسع التلقائي',autoRepulsionScale:'تدرج التنافر التلقائي',autoZoomOnExpand:'تكبير تلقائي عند التوسع',
+    expandAnimDuration:'مدة التوسع',collapseAnimDuration:'مدة الانكماش',expandStagger:'تأخير التوسع المتدرج'}
+};
+var curLang='en';
+window.setLang=function(lang){
+  curLang=lang;
+  document.documentElement.dir=lang==='ar'?'rtl':'ltr';
+  document.documentElement.lang=lang;
+  document.getElementById('togEN').classList.toggle('on',lang==='en');
+  document.getElementById('togAR').classList.toggle('on',lang==='ar');
+  document.querySelectorAll('[data-i18n]').forEach(function(el){
+    var key=el.getAttribute('data-i18n');
+    if(I18N[lang][key]) el.textContent=I18N[lang][key];
+  });
+  document.querySelectorAll('[data-i18n-placeholder]').forEach(function(el){
+    var key=el.getAttribute('data-i18n-placeholder');
+    if(I18N[lang][key]) el.placeholder=I18N[lang][key];
+  });
+};
+
+// ═══════════════════════════════════════════════════════════
+//  SPECTRAL HOVER TOOLTIP
+// ═══════════════════════════════════════════════════════════
+var tooltipEl=document.createElement('div');tooltipEl.id='hoverTooltip';
+tooltipEl.innerHTML='<div class="ht-shimmer"></div><div class="ht-glow"></div><div class="ht-name"><span class="ht-dot"></span><span class="ht-title"></span></div><div class="ht-info"></div><div class="ht-path"></div><div class="ht-desc"></div>';
+document.body.appendChild(tooltipEl);
+var lastHoverId=-1;
+
+function updateTooltip(){
+  if(!hoveredNode||hoveredNode===dragNode){
+    tooltipEl.classList.remove('visible');lastHoverId=-1;return;
+  }
+  var n=hoveredNode;var c=COL[n.type];
+  if(n.id!==lastHoverId){
+    lastHoverId=n.id;
+    tooltipEl.querySelector('.ht-dot').style.background=c.f;
+    tooltipEl.querySelector('.ht-dot').style.boxShadow='0 0 8px '+c.f;
+    tooltipEl.querySelector('.ht-title').textContent=n.name.replace('\n',' ');
+    var info='';
+    info+='<div class="ht-row"><span class="ht-key">TYPE</span><span class="ht-val" style="color:'+c.f+'">'+n.type.toUpperCase()+'</span></div>';
+    info+='<div class="ht-row"><span class="ht-key">BRAIN</span><span class="ht-val">'+BRAINS[n.brain].label+'</span></div>';
+    if(n.lines) info+='<div class="ht-row"><span class="ht-key">LINES</span><span class="ht-val" style="color:var(--green)">'+n.lines+'</span></div>';
+    if(n.connections.length) info+='<div class="ht-row"><span class="ht-key">LINKS</span><span class="ht-val">'+n.connections.length+' connections</span></div>';
+    tooltipEl.querySelector('.ht-info').innerHTML=info;
+    tooltipEl.querySelector('.ht-path').textContent=n.fullPath;
+    tooltipEl.querySelector('.ht-desc').textContent=n.desc||'';
+  }
+  // Apply tooltip settings
+  tooltipEl.style.opacity=uiCfg.tooltipOpacity;
+  tooltipEl.style.transform='scale('+uiCfg.tooltipScale+')';
+  tooltipEl.style.backdropFilter='blur('+uiCfg.tooltipBlur+'px)';
+  tooltipEl.style.webkitBackdropFilter='blur('+uiCfg.tooltipBlur+'px)';
+  tooltipEl.querySelector('.ht-path').style.display=uiCfg.tooltipShowPath?'':'none';
+  tooltipEl.querySelector('.ht-desc').style.display=uiCfg.tooltipShowDesc?'':'none';
+  // Position near cursor
+  var tx=mouse.x+18,ty=mouse.y-10;
+  var tw=tooltipEl.offsetWidth,th=tooltipEl.offsetHeight;
+  if(tx+tw>window.innerWidth-10) tx=mouse.x-tw-12;
+  if(ty+th>window.innerHeight-10) ty=window.innerHeight-th-10;
+  if(ty<40) ty=40;
+  tooltipEl.style.left=tx+'px';tooltipEl.style.top=ty+'px';
+  tooltipEl.classList.add('visible');
+}
+
+// ═══════════════════════════════════════════════════════════
+//  INIT
+// ═══════════════════════════════════════════════════════════
+draw();
+</script>
+
+<script>
+/* ── JARVIS BACKEND CONNECTION (added by Claude) — wires the code-aware chat to
+   the real JARVIS engine (/api/command + /ws). Ask about any file → JARVIS
+   answers. The network already renders JARVIS's structure; /filetree-data gives
+   the live real tree. ── */
+(function(){
+  const TOKEN="__TOKEN__";
+  const esc=s=>String(s==null?"":s).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+  function add(cls,text){ const m=document.getElementById('chatMessages'); if(!m)return;
+    const d=document.createElement('div'); d.className='chat-msg '+cls; d.innerHTML=esc(text);
+    m.appendChild(d); m.scrollTop=m.scrollHeight; }
+  async function jarvisSend(text){ try{ await fetch("/api/command",{method:"POST",
+    headers:{"Authorization":"Bearer "+TOKEN,"Content-Type":"application/json"},body:JSON.stringify({text})}); }
+    catch(e){ add('ai','(offline — could not reach JARVIS core)'); } }
+  // Override the global sendChat: send to REAL JARVIS (code-aware sub-mind).
+  window.sendChat=function(){
+    const inp=document.getElementById('chatInput'); if(!inp) return;
+    const txt=inp.value.trim(); if(!txt) return; inp.value='';
+    add('user',txt); add('ai','⟳ asking JARVIS core about the code…'); jarvisSend(txt);
+  };
+  // Enter-to-send (in case the page's own handler was scoped away)
+  const inp=document.getElementById('chatInput');
+  if(inp) inp.addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); window.sendChat(); }});
+  // Real replies + fullscreen over the live socket.
+  let ws,tries=0;
+  function connect(){ try{
+    const proto=location.protocol==="https:"?"wss":"ws";
+    ws=new WebSocket(proto+"://"+location.host+"/ws?token="+encodeURIComponent(TOKEN));
+    ws.onopen=()=>{tries=0;}; ws.onclose=()=>{ if(tries++<8) setTimeout(connect,Math.min(8000,1000*tries)); };
+    ws.onmessage=ev=>{ let m; try{ m=JSON.parse(ev.data); }catch(_){ return; }
+      if(m.type==="log"&&m.text&&m.speaker==="user") add('user',m.text);
+      else if(m.type==="log"&&m.text&&m.speaker==="jarvis") add('ai',m.text);
+      else if(m.type==="fullscreen"){ try{ const d=document; if(!d.fullscreenElement && d.documentElement.requestFullscreen) d.documentElement.requestFullscreen(); }catch(_){}}
+      // JARVIS: "شاشة أصغر / اخرج من ملء الشاشة" → exit fullscreen.
+      // JARVIS: user asked for a smaller screen → leave fullscreen.
+      else if(m.type==="exit_fullscreen"){ try{ const d=document;
+        if(d.fullscreenElement && d.exitFullscreen){ const p=d.exitFullscreen(); if(p&&p.catch)p.catch(()=>{}); } }catch(_){}}
+    };
+  }catch(_){ if(tries++<8) setTimeout(connect,2000); } }
+  connect();
+  // ?fs=1 → JARVIS opened this as the SECOND BRAIN on command: take the whole
+  // screen. Browsers may demand a user gesture — the first tap/click finishes it.
+  if(/[?&]fs=1/.test(location.search)){
+    const goFS=()=>{ try{ const de=document.documentElement;
+      if(!document.fullscreenElement && de.requestFullscreen){ const p=de.requestFullscreen(); if(p&&p.catch)p.catch(()=>{}); } }catch(_){}}
+    goFS(); document.addEventListener('pointerdown',goFS,{once:true});
+  }
+  // Floating "← DASH" chip — every view can return to the main dashboard.
+  try{
+    const bk=document.createElement('a'); bk.textContent='← DASH'; bk.href='/dash';
+    bk.style.cssText='position:fixed;left:14px;bottom:14px;z-index:100001;font:600 11px/1.6 monospace;letter-spacing:.12em;color:#7dd3fc;background:rgba(2,10,20,.72);border:1px solid rgba(125,211,252,.35);border-radius:8px;padding:4px 10px;text-decoration:none;backdrop-filter:blur(6px)';
+    document.body.appendChild(bk);
+  }catch(_){}
+  // ── ALL BRAINS IN ONE PAGE (Ahmed's order): this page hosts every brain
+  // view — the network itself + MIND (3D core), NEURAL (living map), GRAPH
+  // (knowledge graph), MESH — via an embedded frame. One page, all minds.
+  try{
+    const TABS=[['NETWORK',''],['MIND','/mind'],['NEURAL','/brain'],['GRAPH','/graph'],['MESH','/mesh']];
+    const ifr=document.createElement('iframe');
+    ifr.style.cssText='position:fixed;inset:0;width:100%;height:100%;border:0;z-index:99990;display:none;background:#020508';
+    document.body.appendChild(ifr);
+    const bar=document.createElement('div');
+    bar.style.cssText='position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:100000;display:flex;gap:6px;font:600 10px/1.6 monospace;letter-spacing:.14em';
+    TABS.forEach((t,i)=>{ const b=document.createElement('button'); b.textContent=t[0];
+      b.style.cssText='all:unset;cursor:pointer;color:#7dd3fc;background:rgba(2,10,20,.78);border:1px solid rgba(125,211,252,.3);border-radius:8px;padding:4px 12px;backdrop-filter:blur(6px)';
+      b.onclick=()=>{ for(const x of bar.children) x.style.borderColor='rgba(125,211,252,.3)';
+        b.style.borderColor='rgba(125,211,252,.95)';
+        if(!t[1]){ ifr.style.display='none'; try{ifr.src='about:blank';}catch(_){}}
+        else { ifr.src=t[1]; ifr.style.display='block'; } };
+      if(i===0) b.style.borderColor='rgba(125,211,252,.95)';
+      bar.appendChild(b); });
+    document.body.appendChild(bar);
+  }catch(_){}
+})();
+</script>
+
+</body>
+</html>

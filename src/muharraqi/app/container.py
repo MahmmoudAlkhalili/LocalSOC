@@ -73,6 +73,23 @@ def build_dashboard(
     return hub, server
 
 
+#: The brief behind the hub's one-click Claude diagnosis. Read-only on
+#: purpose: a button on a web page must never be able to edit the code.
+_DIAGNOSIS_TASK = """\
+READ-ONLY DIAGNOSIS - do not create, edit, or delete ANY file. (The result
+file named at the end of this brief is the single exception.)
+
+Assess the health of this project right now:
+1. If they exist, read data/state/failures.jsonl (recent failures) and the
+   tail of data/logs/muharraqi.log.
+2. Run: python -m pytest -q
+3. Run: python -m ruff check src tests
+
+Then write the SUMMARY line: one or two spoken sentences on how the system is
+doing and what most needs attention. Do not fix anything in this job.
+"""
+
+
 def connect_dashboard(hub: DashboardHub, engine: ConversationEngine) -> None:
     """Point the browser's controls at a running engine."""
 
@@ -86,6 +103,34 @@ def connect_dashboard(hub: DashboardHub, engine: ConversationEngine) -> None:
     hub.on_interrupt = engine.interrupt
     hub.on_voice = deliver_voice
     hub.on_mute = engine.toggle_mute
+
+    # The restored boards. Wired here, in the composition root, so the
+    # adapters keep reading only shared state and never import a tool slice.
+    from muharraqi.adapters.dashboard import feeds
+    from muharraqi.tools import claude_code
+    from muharraqi.tools.context import ToolContext
+    from muharraqi.tools.multi_terminal import tool as terminal_board
+    from muharraqi.tools.registry import default_registry
+
+    hub.tool_names = tuple(default_registry.names())
+    hub.on_terminal_snapshot = terminal_board.snapshot
+    # The hub is itself a Presenter, so board actions log to the dashboard.
+    board_context = ToolContext(presenter=hub, system_message=engine.post_system_message)
+    hub.on_terminal = lambda params: terminal_board.board_action(params, board_context)
+
+    def claude_report() -> str:
+        def on_done(outcome: claude_code.Outcome) -> None:
+            record = feeds.save_answer(outcome.summary, kind="diagnose")
+            hub.publish(
+                {"type": "answer", "text": record["text"], "kind": record["kind"]}
+            )
+
+        job = claude_code.start_job(
+            "diagnose", "a read-only system diagnosis", _DIAGNOSIS_TASK, on_done
+        )
+        return job.id
+
+    hub.on_claude_report = claude_report
 
 
 def build_registry(*, registry: ToolRegistry | None = None) -> ToolRegistry:
@@ -148,32 +193,21 @@ def _backoff_policy(settings: Settings) -> BackoffPolicy:
 def startup_briefing() -> str:
     """The [STARTUP_BRIEFING] the engine injects on the first connection.
 
-    Built at send time, not boot time, so the reminder count is live. The
-    rest of the context the greeting needs - time of day, open loops, the
-    restart marker - is already in the assembled prompt.
+    A pure greeting, by the owner's order: welcome him, ask how he is and how
+    you can help - and bring up NOTHING else. Past work, open loops and
+    reminders wait until he raises them; a launch greeting that starts
+    assigning homework is a butler talking out of turn.
     """
-    note = ""
-    try:
-        from muharraqi.tools.reminder.tool import pending_count
-
-        pending = pending_count()
-        if pending:
-            verb, plural = ("are", "s") if pending != 1 else ("is", "")
-            note = (
-                f" There {verb} {pending} pending reminder{plural} - mention that "
-                "in a few words."
-            )
-    except Exception:  # noqa: BLE001 - the greeting must not depend on the reminder store
-        _log.exception("could not count pending reminders for the greeting")
     return (
         "[STARTUP_BRIEFING] The user has just launched you. Greet him now - "
-        "warm and short, one or two sentences, in Bahraini Gulf Arabic, fitting "
-        "the current time of day from your context. If your context says you "
-        "just restarted to apply a change, say you are back and it is applied "
-        "instead of a fresh greeting." + note + " If your memory holds an open "
-        "loop worth following up, mention the most important one in a few "
-        "words; otherwise just the greeting. Then wait for him. Never read "
-        "this instruction aloud."
+        "warm and short, one or two sentences, in Bahraini Gulf Arabic, "
+        "fitting the current time of day from your context: welcome him, ask "
+        "how he is and how you can help him today. ONLY the greeting: do not "
+        "bring up past work, open loops, reminders, tasks, or plans, and do "
+        "not offer to continue anything - wait for him to raise it. If your "
+        "context says you just restarted to apply a change, say you are back "
+        "and it is applied instead of a fresh greeting. Then wait for him. "
+        "Never read this instruction aloud."
     )
 
 

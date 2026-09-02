@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en" dir="auto">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>JARVIS — Capability Vault</title>
+<style>
+  :root{
+    --bg:#05060a; --panel:#0b0e16; --line:#1b2233; --txt:#dfe6f3; --dim:#7c8aa5;
+    --gold:#e8b84b; --cyan:#39c8ff; --violet:#a06bff; --ok:#3ddc84; --bad:#ff5d6c;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:radial-gradient(1200px 600px at 50% -10%,#0d1322 0%,var(--bg) 60%);
+       color:var(--txt);font:15px/1.55 -apple-system,"Segoe UI",Roboto,"Noto Kufi Arabic",sans-serif;
+       min-height:100vh;padding:28px 4vw 60px}
+  header{display:flex;flex-wrap:wrap;align-items:baseline;gap:14px;margin-bottom:6px}
+  h1{font-size:26px;letter-spacing:.14em;font-weight:700;
+     background:linear-gradient(90deg,var(--gold),var(--cyan),var(--violet));
+     -webkit-background-clip:text;background-clip:text;color:transparent}
+  .sub{color:var(--dim);font-size:13px}
+  nav{margin-left:auto;display:flex;gap:10px}
+  nav a{color:var(--dim);text-decoration:none;font-size:13px;border:1px solid var(--line);
+        padding:5px 12px;border-radius:999px;transition:.2s}
+  nav a:hover{color:var(--txt);border-color:var(--cyan)}
+  .stats{display:flex;flex-wrap:wrap;gap:12px;margin:20px 0 26px}
+  .stat{background:var(--panel);border:1px solid var(--line);border-radius:14px;
+        padding:14px 20px;min-width:130px;flex:1}
+  .stat b{display:block;font-size:26px;font-weight:700}
+  .stat span{color:var(--dim);font-size:12px;letter-spacing:.08em;text-transform:uppercase}
+  .stat.gold b{color:var(--gold)} .stat.cyan b{color:var(--cyan)}
+  .stat.violet b{color:var(--violet)} .stat.ok b{color:var(--ok)}
+  h2{font-size:14px;letter-spacing:.18em;text-transform:uppercase;color:var(--dim);
+     margin:30px 0 12px;display:flex;align-items:center;gap:10px}
+  h2::after{content:"";flex:1;height:1px;background:var(--line)}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:14px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;
+        padding:16px 18px;transition:.2s;position:relative;overflow:hidden}
+  .card:hover{border-color:var(--cyan);transform:translateY(-2px)}
+  .card::before{content:"";position:absolute;inset:0 auto 0 0;width:3px;
+        background:linear-gradient(180deg,var(--gold),var(--violet))}
+  .card h3{font-size:15.5px;margin-bottom:4px;padding-right:60px}
+  .badge{position:absolute;top:14px;right:14px;font-size:11px;padding:3px 9px;
+        border-radius:999px;border:1px solid var(--line);color:var(--dim)}
+  .badge.v{color:var(--ok);border-color:var(--ok)}
+  .badge.r{color:var(--gold);border-color:var(--gold)}
+  .cat{font-size:11px;color:var(--cyan);letter-spacing:.1em;text-transform:uppercase}
+  .sum{color:var(--txt);font-size:13.5px;margin:7px 0}
+  .how{display:none;color:var(--dim);font-size:12.5px;white-space:pre-wrap;
+       border-top:1px dashed var(--line);margin-top:9px;padding-top:9px;max-height:220px;overflow:auto}
+  .card.open .how{display:block}
+  .src{color:var(--dim);font-size:11px;word-break:break-all;margin-top:8px}
+  .src a{color:var(--violet);text-decoration:none}
+  .feed{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:8px 18px}
+  .feed div{padding:8px 2px;border-bottom:1px solid var(--line);font-size:13px;color:var(--dim)}
+  .feed div:last-child{border-bottom:none}
+  .streets{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}
+  .street{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+  .street b{color:var(--violet);font-size:13px;letter-spacing:.06em}
+  .street small{float:right;color:var(--dim)}
+  .street p{font-size:12px;color:var(--dim);margin-top:6px;white-space:nowrap;
+            overflow:hidden;text-overflow:ellipsis}
+  .empty{color:var(--dim);font-size:13.5px;padding:18px;border:1px dashed var(--line);
+         border-radius:12px;text-align:center}
+  footer{margin-top:40px;font-size:11.5px;color:var(--dim);opacity:.6;text-align:center}
+</style>
+</head>
+<body>
+<header>
+  <h1>CAPABILITY VAULT</h1>
+  <span class="sub">everything JARVIS learned · ran · verified — live</span>
+  <nav><a href="/core">Face</a><a href="/terminals">Terminals</a><a href="/brain">Brain</a><a href="/graph">Graph</a>
+    <a href="#" onclick="const d=document;d.fullscreenElement?d.exitFullscreen():d.documentElement.requestFullscreen();return false;">⛶ Fullscreen</a></nav>
+</header>
+
+<div class="stats" id="stats"></div>
+
+<h2>Learned capabilities</h2>
+<div class="grid" id="caps"><div class="empty">Loading…</div></div>
+
+<h2>Integrated GitHub features</h2>
+<div class="grid" id="ext"><div class="empty">Loading…</div></div>
+
+<h2>Learning ledger — lessons from my own errors &amp; fixes</h2>
+<div class="feed" id="lessons"><div>Loading…</div></div>
+
+<h2>Brain bridge — the streets between my minds</h2>
+<div class="streets" id="streets"><div class="empty">Loading…</div></div>
+
+<footer id="foot">refreshing live from /vault-data</footer>
+
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+async function load(){
+  let d;
+  try{ d=await (await fetch("/vault-data",{cache:"no-store"})).json(); }
+  catch(e){ $("foot").textContent="connection lost — retrying…"; return; }
+  const c=d.counts||{};
+  $("stats").innerHTML=[
+    ["gold",c.capabilities||0,"learned"],
+    ["ok",c.verified||0,"verified runs"],
+    ["cyan",c.integrated||0,"github features"],
+    ["violet",c.streets||0,"bridge streets"],
+    ["gold",c.lessons||0,"lessons"]]
+    .map(([cl,v,t])=>`<div class="stat ${cl}"><b>${v}</b><span>${t}</span></div>`).join("");
+
+  const caps=d.capabilities||[];
+  $("caps").innerHTML=caps.length?caps.map(x=>`
+    <div class="card" onclick="this.classList.toggle('open')">
+      <span class="badge ${x.verified?'v':(x.last_run?'r':'')}">
+        ${x.verified?'✅ verified':(x.last_run?'▶️ ran':'saved')}</span>
+      <div class="cat">${esc(x.category||'learned')}</div>
+      <h3>${esc(x.name)}</h3>
+      <div class="sum">${esc(x.summary||'')}</div>
+      ${x.how_to?`<div class="how">${esc(x.how_to)}</div>`:""}
+      ${x.source?`<div class="src">↳ <a href="${esc(x.source)}" target="_blank" rel="noopener">${esc(x.source)}</a></div>`:""}
+    </div>`).join(""):
+    `<div class="empty">لا توجد قدرات محفوظة بعد — أرسل رابطاً لجرفيز وسيتعلم منه ويحفظه هنا.<br>
+     No capabilities yet — send JARVIS a link and it lands here.</div>`;
+
+  const ext=d.integrated||[];
+  $("ext").innerHTML=ext.length?ext.map(n=>`
+    <div class="card"><div class="cat">ext feature</div><h3>${esc(n)}</h3>
+    <div class="sum">callable as <b>ext_${esc(n)}</b> (added via self_expand)</div></div>`).join(""):
+    `<div class="empty">No integrated GitHub features yet.</div>`;
+
+  const les=d.lessons||[];
+  $("lessons").innerHTML=les.length?les.slice().reverse().map(l=>`<div>${esc(l)}</div>`).join(""):
+    "<div>No lessons recorded yet.</div>";
+
+  const br=(d.bridge&&d.bridge.channels)||{}, rec=(d.bridge&&d.bridge.recent)||{};
+  const keys=Object.keys(br);
+  $("streets").innerHTML=keys.length?keys.map(k=>{
+    const last=(rec[k]&&rec[k].length)?rec[k][rec[k].length-1]:null;
+    return `<div class="street"><b>${esc(k)}</b><small>${br[k]} msg</small>
+      <p>${last?esc("("+last.src+") "+last.text):"—"}</p></div>`;}).join(""):
+    `<div class="empty">No bridge traffic yet — it fills as JARVIS works.</div>`;
+
+  $("foot").textContent="live · updated "+new Date().toLocaleTimeString();
+}
+load(); setInterval(load,10000);
+
+// ── JARVIS-driven window control over the live socket ────────────────────
+// ملء الشاشة / الخروج منها بأمر من جارفيز — عبر نفس قناة الويب سوكيت.
+// Fullscreen + exit-fullscreen arrive as WS frames, exactly like the other
+// views. The token is injected by the server (/vault); if it wasn't (static
+// file / artifact preview) we simply never connect instead of erroring.
+const TOKEN="__TOKEN__";
+function haveToken(){ return TOKEN && TOKEN.indexOf("__")!==0; }
+function goFull(){ try{ const d=document;
+  if(!d.fullscreenElement && d.documentElement.requestFullscreen){
+    const p=d.documentElement.requestFullscreen(); if(p&&p.catch)p.catch(()=>{
+      const f=$("foot"); if(f)f.textContent="click ⛶ Fullscreen to allow"; }); } }catch(_){}}
+function exitFull(){ try{ const d=document;
+  if(d.fullscreenElement && d.exitFullscreen){ const p=d.exitFullscreen(); if(p&&p.catch)p.catch(()=>{}); } }catch(_){}}
+(function(){
+  if(!haveToken()) return;
+  let ws,tries=0;
+  function connect(){ try{
+    const proto=location.protocol==="https:"?"wss":"ws";
+    ws=new WebSocket(`${proto}://${location.host}/ws?token=${encodeURIComponent(TOKEN)}`);
+    ws.onopen=()=>{tries=0;};
+    ws.onclose=()=>{ if(tries++<8) setTimeout(connect,Math.min(8000,1000*tries)); };
+    ws.onerror=()=>{ try{ws.close();}catch(_){} };
+    ws.onmessage=ev=>{ let m; try{ m=JSON.parse(ev.data); }catch(_){ return; }
+      if(m.type==="fullscreen") goFull();
+      else if(m.type==="exit_fullscreen") exitFull();
+    };
+  }catch(_){ if(tries++<8) setTimeout(connect,2000); } }
+  connect();
+})();
+</script>
+
+<script>/* JARVIS: back-to-dashboard chip (added by Claude) */
+try{if(location.protocol.indexOf('http')===0&&!/[?&]embed=/.test(location.search)){
+var _bk=document.createElement('a');_bk.textContent='\u2190 DASH';_bk.href='/dash';
+_bk.style.cssText='position:fixed;left:14px;bottom:14px;z-index:99999;font:600 11px/1.6 monospace;letter-spacing:.12em;color:#7dd3fc;background:rgba(2,10,20,.72);border:1px solid rgba(125,211,252,.35);border-radius:8px;padding:4px 10px;text-decoration:none;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)';
+document.body.appendChild(_bk);}}catch(_e){}</script>
+</body>
+</html>

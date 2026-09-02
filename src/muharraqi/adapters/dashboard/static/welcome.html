@@ -1,0 +1,472 @@
+<!doctype html>
+<html lang="ar">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>JARVIS</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{width:100%;height:100%;background:#05080c;overflow:hidden}
+  #stage{position:fixed;inset:0;background:
+      radial-gradient(120% 120% at 50% 42%, #0a1420 0%, #060a10 55%, #05080c 100%)}
+  #c{position:absolute;inset:0;width:100%;height:100%;display:block}
+  /* Skip control — always visible, bilingual */
+  #skip{
+    position:fixed;bottom:22px;right:26px;z-index:20;
+    display:flex;align-items:center;gap:.55em;
+    padding:8px 14px;border:1px solid rgba(39,224,255,.28);border-radius:999px;
+    background:rgba(6,14,22,.35);backdrop-filter:blur(4px);
+    color:rgba(180,238,255,.72);
+    font:12px/1 "SF Pro Text","Helvetica Neue",Arial,"Segoe UI",sans-serif;
+    letter-spacing:.05em;cursor:pointer;user-select:none;
+    transition:color .2s,border-color .2s,background .2s
+  }
+  #skip:hover{color:#dff6ff;border-color:rgba(39,224,255,.6);background:rgba(9,20,30,.6)}
+  #skip .ar{font-size:13px}
+  #skip .ch{opacity:.5}
+</style>
+</head>
+<body>
+  <div id="stage"><canvas id="c"></canvas></div>
+  <div id="skip" role="button" aria-label="Skip intro">
+    <span class="ar">تخطّي</span><span class="ch">·</span><span>Skip</span>
+  </div>
+
+<script>
+'use strict';
+(function(){
+  /* ==========================================================================
+     NAVIGATION CONTRACT  (unchanged from the previous welcome.html)
+     - scheme injected by ui.py via ?scheme=https|http
+     - on finish/skip/reduced-motion: POST /api/welcome-done (POST, no-cors)
+       then navigate to <scheme>://localhost:8000/dash so ui.py urlChanged
+       detector activates the live dashboard.
+     ========================================================================== */
+  var _scheme   = (new URLSearchParams(location.search)).get('scheme') || 'http';
+  var _target   = _scheme + '://localhost:8000/dash';
+  var _altScheme= (_scheme === 'https' ? 'http' : 'https');
+  var _altTarget= _altScheme + '://localhost:8000/dash';
+  var _navigated  = false;
+  var _serverReady= false;
+
+  function notifyJarvis(){
+    // Tell JARVIS the splash is done so the startup briefing can begin.
+    fetch('/api/welcome-done', {method:'POST', mode:'no-cors'}).catch(function(){});
+  }
+
+  function go(){
+    if (_navigated) return;
+    _navigated = true;
+    notifyJarvis();
+    window.location.href = _serverReady ? _target : _altTarget;
+  }
+
+  function pollServer(){
+    // Background probe so the correct scheme is chosen at navigation time.
+    if (_navigated || _serverReady) return;
+    fetch(_target, {mode:'no-cors', cache:'no-store'})
+      .then(function(){ _serverReady = true; })
+      .catch(function(){
+        fetch(_altTarget, {mode:'no-cors', cache:'no-store'})
+          .then(function(){ _target = _altTarget; _serverReady = true; })
+          .catch(function(){ setTimeout(pollServer, 1000); });
+      });
+  }
+
+  // The animation-end handler: reached when the sequence completes naturally.
+  function sequenceComplete(){ go(); }
+
+  // Kick the server probe immediately; by the time the ~6s sequence ends the
+  // scheme is resolved. Safety net: navigate no later than 20s regardless.
+  pollServer();
+  setTimeout(function(){ if (!_serverReady) pollServer(); go(); }, 20000);
+
+  // Wire the always-visible Skip control.
+  var skipBtn = document.getElementById('skip');
+  if (skipBtn) skipBtn.addEventListener('click', function(){ go(); });
+
+  /* ==========================================================================
+     REDUCED MOTION  —  compose the final frame once, then finish.
+     ========================================================================== */
+  var _mm = (typeof matchMedia === 'function')
+              ? matchMedia('(prefers-reduced-motion: reduce)') : {matches:false};
+  var prefersReduced = !!_mm.matches;
+
+  /* ==========================================================================
+     CANVAS 2D  SPLASH  (cheap on Intel UHD 630 — no WebGL, no per-particle blur)
+     ========================================================================== */
+  var CY  = '#27e0ff';           // hero cyan
+  var CYd = 'rgba(39,224,255,';  // cyan with open alpha
+  var canvas = document.getElementById('c');
+  var ctx = canvas.getContext('2d');
+
+  var W = 0, H = 0, DPR = 1, cx = 0, cy = 0, R = 0;
+  function resize(){
+    var iw = window.innerWidth  || 1280;
+    var ih = window.innerHeight || 800;
+    DPR = Math.min(window.devicePixelRatio || 1, 1.5);   // cap DPR (perf)
+    W = iw; H = ih;
+    canvas.width  = Math.round(iw * DPR);
+    canvas.height = Math.round(ih * DPR);
+    canvas.style.width = iw + 'px';
+    canvas.style.height = ih + 'px';
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    cx = iw / 2; cy = ih / 2;
+    R  = Math.min(iw, ih) * 0.30;
+    buildParticles();
+  }
+  window.addEventListener('resize', resize);
+
+  // ---- assembling particles (converge toward the JARVIS wordmark box) -------
+  var particles = [];
+  function buildParticles(){
+    particles.length = 0;
+    var n = 220;                       // modest count
+    var boxW = R * 2.05, boxH = R * 0.52;
+    var ty0 = cy - R * 0.06;
+    for (var i = 0; i < n; i++){
+      var a = Math.random() * Math.PI * 2;
+      var rr = R * (0.9 + Math.random() * 0.9);
+      particles.push({
+        ox: cx + Math.cos(a) * rr,
+        oy: cy + Math.sin(a) * rr,
+        tx: cx + (Math.random() - 0.5) * boxW,
+        ty: ty0 + (Math.random() - 0.5) * boxH,
+        jt: Math.random() * 0.45,      // per-particle stagger
+        sz: 0.8 + Math.random() * 1.4
+      });
+    }
+  }
+
+  // ---- flower-of-life dotted sphere at centre --------------------------------
+  var flower = [];
+  (function buildFlower(){
+    flower.push([0,0]);
+    var rings = 3;
+    for (var r = 1; r <= rings; r++){
+      var count = r * 6;
+      for (var k = 0; k < count; k++){
+        var ang = (k / count) * Math.PI * 2 + r * 0.35;
+        flower.push([Math.cos(ang) * r, Math.sin(ang) * r]);
+      }
+    }
+  })();
+
+  // ---- helpers ---------------------------------------------------------------
+  function clamp01(v){ return v < 0 ? 0 : v > 1 ? 1 : v; }
+  function easeOut(t){ return 1 - Math.pow(1 - t, 3); }
+  function easeInOut(t){ return t < 0.5 ? 4*t*t*t : 1 - Math.pow(-2*t+2,3)/2; }
+  function smooth(a, b, t){ t = clamp01((t - a) / (b - a)); return t*t*(3-2*t); }
+
+  function trackedText(txt, x, y, fontPx, spacing, alpha, glow){
+    ctx.save();
+    ctx.font = '700 ' + fontPx + 'px "SF Pro Display","Helvetica Neue",Arial,sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    var widths = [], total = 0, i;
+    for (i = 0; i < txt.length; i++){
+      var w = ctx.measureText(txt[i]).width; widths.push(w);
+      total += w + (i < txt.length - 1 ? spacing : 0);
+    }
+    var px = x - total / 2;
+    ctx.fillStyle = 'rgba(213,246,255,' + alpha + ')';
+    if (glow){ ctx.shadowColor = CYd + (glow * alpha) + ')'; ctx.shadowBlur = fontPx * 0.55; }
+    for (i = 0; i < txt.length; i++){
+      ctx.fillText(txt[i], px, y);
+      px += widths[i] + spacing;
+    }
+    ctx.restore();
+  }
+
+  // Timeline (seconds)
+  var INTRO = 1.30;
+  var T_START = 1.00, T_DONE = 2.75;
+  var RDY_START = 2.85, SWEEP_DONE = 3.75, CHECK_DONE = 4.05;
+  var MIC_START = 4.20, MIC_DONE = 5.15;
+  var FADE_START = 5.25, TOTAL = 5.95;
+
+  // ---- draw the rippling plasma ring (sum of sine harmonics) -----------------
+  function drawRing(t, alpha){
+    var base = R;
+    var rot = t * 0.28;
+    ctx.save();
+    ctx.beginPath();
+    var steps = 160, i;
+    for (i = 0; i <= steps; i++){
+      var th = (i / steps) * Math.PI * 2;
+      var ripple =
+          Math.sin(th * 3 + t * 1.1 + rot) * (R * 0.045) +
+          Math.sin(th * 5 - t * 0.8) * (R * 0.028) +
+          Math.sin(th * 8 + t * 1.7) * (R * 0.016);
+      var rr = base + ripple;
+      var x = cx + Math.cos(th) * rr;
+      var y = cy + Math.sin(th) * rr;
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+    var g = ctx.createRadialGradient(cx, cy, R * 0.55, cx, cy, R * 1.12);
+    g.addColorStop(0, 'rgba(39,224,255,0)');
+    g.addColorStop(0.82, CYd + (0.05 * alpha) + ')');
+    g.addColorStop(1, CYd + (0.16 * alpha) + ')');
+    ctx.fillStyle = g;
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = CYd + (0.75 * alpha) + ')';
+    ctx.shadowColor = CYd + (0.6 * alpha) + ')';
+    ctx.shadowBlur = 14;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawConcentric(t, alpha){
+    ctx.save();
+    ctx.lineWidth = 1;
+    for (var k = 1; k <= 3; k++){
+      var rr = R * (0.34 + k * 0.16) + Math.sin(t * 0.6 + k) * 1.5;
+      ctx.beginPath();
+      ctx.arc(cx, cy, rr, 0, Math.PI * 2);
+      ctx.strokeStyle = CYd + (0.10 * alpha) + ')';
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawFlower(t, alpha){
+    if (alpha <= 0) return;
+    var unit = R * 0.052;
+    var pulse = 1 + Math.sin(t * 1.6) * 0.05;
+    ctx.save();
+    ctx.fillStyle = CYd + (0.85 * alpha) + ')';
+    ctx.shadowColor = CYd + (0.5 * alpha) + ')';
+    ctx.shadowBlur = 6;
+    for (var i = 0; i < flower.length; i++){
+      var x = cx + flower[i][0] * unit * pulse;
+      var y = cy + flower[i][1] * unit * pulse;
+      ctx.beginPath();
+      ctx.arc(x, y, 1.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawParticles(p){
+    // p in [0,1] — convergence progress; fades out as text solidifies.
+    var fade = 1 - smooth(0.55, 1, p);
+    if (fade <= 0) return;
+    ctx.save();
+    ctx.fillStyle = CYd + (0.9 * fade) + ')';
+    for (var i = 0; i < particles.length; i++){
+      var q = particles[i];
+      var e = easeOut(clamp01((p - q.jt) / (1 - q.jt)));
+      var x = q.ox + (q.tx - q.ox) * e;
+      var y = q.oy + (q.ty - q.oy) * e;
+      ctx.beginPath();
+      ctx.arc(x, y, q.sz, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // ---- radar sweep + checkmark ----------------------------------------------
+  function drawSweep(t){
+    var p = clamp01((t - RDY_START) / (SWEEP_DONE - RDY_START));
+    if (p <= 0) return;
+    var ang = -Math.PI / 2 + p * Math.PI * 2;
+    ctx.save();
+    // trailing wedge
+    var g = ctx.createRadialGradient(cx, cy, 0, cx, cy, R);
+    g.addColorStop(0, CYd + '0)');
+    g.addColorStop(1, CYd + '0.18)');
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.arc(cx, cy, R * 0.98, ang - 0.6, ang);
+    ctx.closePath();
+    ctx.fillStyle = g;
+    ctx.fill();
+    // leading line
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(cx + Math.cos(ang) * R * 0.98, cy + Math.sin(ang) * R * 0.98);
+    ctx.strokeStyle = CYd + '0.85)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawCheck(t, morph){
+    // morph 0 = full check, 1 = fully faded to mic
+    var p = clamp01((t - SWEEP_DONE) / (CHECK_DONE - SWEEP_DONE));
+    if (p <= 0) return;
+    var a = 1 - morph;
+    if (a <= 0) return;
+    var gy = cy + R * 0.40, s = R * 0.16;
+    ctx.save();
+    ctx.strokeStyle = CYd + (0.95 * a) + ')';
+    ctx.shadowColor = CYd + (0.6 * a) + ')';
+    ctx.shadowBlur = 10;
+    ctx.lineWidth = Math.max(3, R * 0.03);
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    var p1 = clamp01(p * 2), p2 = clamp01(p * 2 - 1);
+    var ax = cx - s, ay = gy;
+    var bx = cx - s * 0.25, by = gy + s * 0.7;
+    var dx = cx + s, dy = gy - s * 0.75;
+    ctx.beginPath();
+    ctx.moveTo(ax, ay);
+    ctx.lineTo(ax + (bx - ax) * p1, ay + (by - ay) * p1);
+    if (p2 > 0) ctx.lineTo(bx + (dx - bx) * p2, by + (dy - by) * p2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawMic(t, appear){
+    if (appear <= 0) return;
+    var gy = cy + R * 0.40, s = R * 0.15, a = appear;
+    ctx.save();
+    ctx.strokeStyle = CYd + (0.95 * a) + ')';
+    ctx.fillStyle   = CYd + (0.18 * a) + ')';
+    ctx.shadowColor = CYd + (0.55 * a) + ')';
+    ctx.shadowBlur = 10;
+    ctx.lineWidth = Math.max(2.5, R * 0.022);
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    // capsule head
+    var capW = s * 0.7, capTop = gy - s * 0.95, capBot = gy + s * 0.15, rr = capW / 2;
+    ctx.beginPath();
+    ctx.moveTo(cx - rr, capTop + rr);
+    ctx.arc(cx, capTop + rr, rr, Math.PI, 0);
+    ctx.lineTo(cx + rr, capBot - rr);
+    ctx.arc(cx, capBot - rr, rr, 0, Math.PI);
+    ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    // cradle arc
+    ctx.beginPath();
+    ctx.arc(cx, gy - s * 0.1, s * 0.72, Math.PI * 0.15, Math.PI - Math.PI * 0.15);
+    ctx.stroke();
+    // stand + base
+    ctx.beginPath();
+    ctx.moveTo(cx, gy + s * 0.62); ctx.lineTo(cx, gy + s * 1.0);
+    ctx.moveTo(cx - s * 0.42, gy + s * 1.0); ctx.lineTo(cx + s * 0.42, gy + s * 1.0);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // ---- bilingual HUD line + tiny chips --------------------------------------
+  function drawLabel(ar, en, alpha){
+    if (alpha <= 0) return;
+    var y = Math.min(cy + R + 44, H - 74);
+    ctx.save();
+    ctx.font = '600 15px "SF Pro Text","Helvetica Neue",Arial,"Segoe UI",sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = 'rgba(191,240,255,' + (0.9 * alpha) + ')';
+    ctx.fillText(ar + '  ·  ' + en, cx, y);
+    ctx.restore();
+  }
+  function drawChips(alpha){
+    if (alpha <= 0) return;
+    var chips = ['CORE', 'MEMORY', 'VOICE', 'NET'];
+    ctx.save();
+    ctx.font = '600 10px "SF Mono",ui-monospace,Menlo,monospace';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    var y = Math.min(cy + R + 72, H - 46);
+    var gap = 92, x0 = cx - (chips.length - 1) * gap / 2;
+    for (var i = 0; i < chips.length; i++){
+      var x = x0 + i * gap;
+      ctx.fillStyle = CYd + (0.9 * alpha) + ')';
+      ctx.beginPath(); ctx.arc(x - 30, y, 2.4, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(150,210,230,' + (0.7 * alpha) + ')';
+      ctx.fillText(chips[i], x, y);
+    }
+    ctx.restore();
+  }
+
+  // ---- master render at time t (seconds) ------------------------------------
+  function render(t){
+    ctx.clearRect(0, 0, W, H);
+    var fade = t > FADE_START ? 1 - clamp01((t - FADE_START) / (TOTAL - FADE_START)) : 1;
+    ctx.globalAlpha = fade;
+
+    var introA = smooth(0, INTRO, t);
+    drawRing(t, introA);
+    drawConcentric(t, introA);
+
+    var titleP = clamp01((t - T_START) / (T_DONE - T_START));
+    // sphere present until the wordmark starts assembling
+    var sphereA = introA * (1 - smooth(T_START, T_START + 0.5, t));
+    drawFlower(t, sphereA);
+
+    if (titleP > 0){
+      drawParticles(titleP);
+      var textA = smooth(0.5, 1, titleP);
+      trackedText('JARVIS', cx, cy - R * 0.06,
+                  Math.min(W, H) * 0.11, Math.min(W, H) * 0.028, textA, 0.7);
+      trackedText('MARK XLIX', cx, cy + R * 0.12,
+                  Math.min(W, H) * 0.022, Math.min(W, H) * 0.02, textA * 0.55, 0.2);
+    }
+
+    // ready beat
+    drawSweep(t);
+    var micAppear = smooth(MIC_START, MIC_DONE, t);
+    drawCheck(t, micAppear);
+    drawMic(t, micAppear);
+
+    // labels swap check→mic
+    var readyA = smooth(SWEEP_DONE, CHECK_DONE, t) * (1 - smooth(MIC_START, MIC_START + 0.4, t));
+    var serviceA = smooth(MIC_START + 0.2, MIC_DONE, t);
+    drawLabel('كل الأنظمة جاهزة', 'ALL SYSTEMS READY', readyA);
+    drawLabel('في خدمتك', 'AT YOUR SERVICE', serviceA);
+    drawChips(serviceA);
+
+    ctx.globalAlpha = 1;
+  }
+
+  // Compose the whole final frame in one shot (reduced-motion / poster).
+  function renderStatic(){
+    resize();
+    // draw everything at a settled time with no motion-dependent flicker
+    ctx.clearRect(0, 0, W, H);
+    drawRing(0, 1);
+    drawConcentric(0, 1);
+    trackedText('JARVIS', cx, cy - R * 0.06,
+                Math.min(W, H) * 0.11, Math.min(W, H) * 0.028, 1, 0.7);
+    trackedText('MARK XLIX', cx, cy + R * 0.12,
+                Math.min(W, H) * 0.022, Math.min(W, H) * 0.02, 0.55, 0.2);
+    drawMic(MIC_DONE, 1);
+    drawLabel('في خدمتك', 'AT YOUR SERVICE', 1);
+    drawChips(1);
+  }
+
+  // ---- run ------------------------------------------------------------------
+  var _start = null;
+  function frame(ts){
+    if (_navigated) return;               // stop drawing once we leave
+    if (_start === null) _start = ts;
+    var t = (ts - _start) / 1000;
+    render(t);
+    if (t < TOTAL){
+      (window.requestAnimationFrame || function(cb){ setTimeout(function(){ cb(Date.now()); }, 16); })(frame);
+    } else {
+      sequenceComplete();                 // animation-end → POST + navigate
+    }
+  }
+
+  function start(){
+    resize();
+    if (prefersReduced){
+      renderStatic();
+      setTimeout(go, 900);                // reduced-motion short-circuit to done
+      return;
+    }
+    (window.requestAnimationFrame || function(cb){ setTimeout(function(){ cb(Date.now()); }, 16); })(frame);
+  }
+
+  start();
+
+  // Expose handlers for offline DOM-stub verification (no effect in the browser).
+  window.__WELCOME_TEST__ = {
+    skipHandler: go,
+    animEndHandler: sequenceComplete,
+    prefersReduced: prefersReduced
+  };
+})();
+</script>
+</body>
+</html>
