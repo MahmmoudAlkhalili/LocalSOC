@@ -16,14 +16,38 @@ from __future__ import annotations
 import importlib
 import logging
 import pkgutil
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
 from muharraqi.core.tools import ToolResult, ToolSpec
 from muharraqi.tools.context import ToolContext
 
-__all__ = ["RegisteredTool", "ToolHandler", "ToolRegistry", "default_registry", "tool"]
+__all__ = [
+    "LOCALSOC_ALLOWED_TOOLS",
+    "RegisteredTool",
+    "ToolHandler",
+    "ToolRegistry",
+    "default_registry",
+    "tool",
+]
+
+#: Isolated tool roster exposed when Muharraqi runs in offline LocalSOC mode.
+#: Legacy cloud/desktop/phone/web tools remain disabled to minimize attack surface.
+LOCALSOC_ALLOWED_TOOLS: frozenset[str] = frozenset(
+    {
+        "soc_live_windows_logs",
+        "soc_linux_audit_logs",
+        "soc_sigma_filter",
+        "soc_injection_guard",
+        "soc_mitre_search",
+        "soc_triage_alert",
+        "soc_replay_logs",
+        "soc_evaluate",
+        "system_status",
+        "file_processor",
+    }
+)
 
 _log = logging.getLogger(__name__)
 
@@ -94,7 +118,21 @@ class ToolRegistry:
     def __contains__(self, name: object) -> bool:
         return name in self._tools
 
-    def discover(self, package: str = "muharraqi.tools") -> list[str]:
+    def filtered(self, allowed: Collection[str]) -> ToolRegistry:
+        """Return a new registry containing only tools whose names are in ``allowed``."""
+        subset = ToolRegistry()
+        allowed_set = set(allowed)
+        for registered in self:
+            if registered.name in allowed_set:
+                subset.register(registered)
+        return subset
+
+    def discover(
+        self,
+        package: str = "muharraqi.tools",
+        *,
+        allowed: Collection[str] | None = None,
+    ) -> list[str]:
         """Load the built-in tool slices into this registry.
 
         Importing a slice runs its ``@tool`` decorator, which registers it in
@@ -104,13 +142,20 @@ class ToolRegistry:
         catalogue keeps this correct on a second call, when Python's import
         cache means the decorators do not run again.
 
+        When ``allowed`` is supplied (e.g. :data:`LOCALSOC_ALLOWED_TOOLS`), only
+        those slices are imported and adopted into ``self``, leaving legacy tools
+        isolated.
+
         Returns the names of slices that failed to load, having logged each -
         an honest shortfall rather than a silently smaller toolset.
         """
         failures: list[str] = []
+        allowed_set = set(allowed) if allowed is not None else None
         root = importlib.import_module(package)
         for module_info in pkgutil.iter_modules(root.__path__):
             if not module_info.ispkg:
+                continue
+            if allowed_set is not None and module_info.name not in allowed_set:
                 continue
             slice_module = f"{package}.{module_info.name}.tool"
             try:
@@ -121,6 +166,8 @@ class ToolRegistry:
 
         if self is not default_registry:
             for registered in default_registry:
+                if allowed_set is not None and registered.name not in allowed_set:
+                    continue
                 if registered.name not in self._tools:
                     self._tools[registered.name] = registered
         return failures

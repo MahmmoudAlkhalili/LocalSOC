@@ -129,14 +129,22 @@ def test_the_startup_greeting_is_on_by_default_and_can_be_switched_off(tmp_path:
     assert load_settings(data_root=tmp_path, environ={}).startup.greet is False
 
 
-def test_push_to_talk_defaults_and_override(tmp_path: Path) -> None:
+def test_open_microphone_defaults_and_push_to_talk_override(tmp_path: Path) -> None:
     settings = load_settings(data_root=tmp_path, environ={})
-    assert settings.push_to_talk.enabled is True
+    assert settings.push_to_talk.enabled is False
+    assert settings.audio.suppress_microphone_while_speaking is False
     assert settings.push_to_talk.hotkey == "ctrl+alt"
     assert settings.push_to_talk.idle_close_seconds == 30.0
 
     paths = resolve_paths(tmp_path)
-    _write(paths.settings_file, {"push_to_talk": {"enabled": False, "hotkey": "f9"}})
+    _write(
+        paths.settings_file,
+        {
+            "push_to_talk": {"enabled": True, "hotkey": "f9"},
+            "audio": {"suppress_microphone_while_speaking": True},
+        },
+    )
     settings = load_settings(data_root=tmp_path, environ={})
-    assert settings.push_to_talk.enabled is False
+    assert settings.push_to_talk.enabled is True
+    assert settings.audio.suppress_microphone_while_speaking is True
     assert settings.push_to_talk.hotkey == "f9"

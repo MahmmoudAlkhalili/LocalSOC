@@ -1,0 +1,360 @@
+[
+  {
+    "rule_id": "sigma-linux-ssh-bruteforce",
+    "title": "Linux SSH Authentication Failure / Brute Force",
+    "title_ar": "محاولة دخول فاشلة أو تخمين كلمة مرور SSH على خادم Linux",
+    "level": "high",
+    "description": "Detects SSH failed password or invalid user login attempts in auth.log / secure / journald.",
+    "logsource_category": "authentication",
+    "platforms": ["linux"],
+    "event_ids": [],
+    "tags": ["attack.credential_access", "attack.t1110.001"],
+    "mitre_techniques": ["T1110.001"],
+    "match_any": [
+      {"details|contains": ["failed password for", "invalid user", "maximum authentication attempts exceeded", "authentication failure;"]}
+    ]
+  },
+  {
+    "rule_id": "sigma-linux-authorized-keys-persist",
+    "title": "Linux SSH authorized_keys Persistence Modification",
+    "title_ar": "تعديل ملف مفاتيح SSH (authorized_keys) لتحقيق الاستمرارية على Linux",
+    "level": "high",
+    "description": "Detects adding or overwriting SSH public keys in ~/.ssh/authorized_keys.",
+    "logsource_category": "persistence",
+    "platforms": ["linux"],
+    "event_ids": [],
+    "tags": ["attack.persistence", "attack.t1098.004"],
+    "mitre_techniques": ["T1098.004"],
+    "match_any": [
+      {"command_line|contains": ["authorized_keys"]},
+      {"target_filename|contains": ["authorized_keys"]}
+    ],
+    "exclude": {
+      "command_line|contains": ["cat /root/.ssh/authorized_keys", "ls -la"]
+    }
+  },
+  {
+    "rule_id": "sigma-linux-reverse-shell",
+    "title": "Linux Interactive Reverse Shell Execution",
+    "title_ar": "تنفيذ صدفة عكسية (Reverse Shell) على خادم Linux",
+    "level": "critical",
+    "description": "Detects reverse shells via /dev/tcp, bash -i, nc/ncat -e, mkfifo, python socket, or socat exec.",
+    "logsource_category": "process_creation",
+    "platforms": ["linux"],
+    "event_ids": [],
+    "tags": ["attack.execution", "attack.t1059.004"],
+    "mitre_techniques": ["T1059.004"],
+    "match_any": [
+      {"command_line|contains": ["/dev/tcp/", "bash -i", "nc -e ", "ncat -e ", "mkfifo /tmp/", "socat exec:", "socket.socket(", "pf_inet", "sock_stream", "pty.spawn(", "fsockopen(", "tcpsocket.open", "base64 -d | sh", "base64 -d | bash", "base64 --decode | sh", "base64 --decode | bash"]},
+      {"details|contains": ["/dev/tcp/", "bash -i", "nc -e ", "ncat -e ", "mkfifo /tmp/", "pf_inet", "sock_stream"]}
+    ]
+  },
+  {
+    "rule_id": "sigma-linux-shadow-credential-dump",
+    "title": "Linux /etc/shadow Password Hash Access",
+    "title_ar": "محاولة استخراج كلمات المرور المشفّرة من /etc/shadow على Linux",
+    "level": "critical",
+    "description": "Detects unauthorized reading or dumping of /etc/shadow or /etc/gshadow credential files.",
+    "logsource_category": "credential_access",
+    "platforms": ["linux"],
+    "event_ids": [],
+    "tags": ["attack.credential_access", "attack.t1003.008"],
+    "mitre_techniques": ["T1003.008"],
+    "match_any": [
+      {"command_line|contains": ["/etc/shadow", "/etc/gshadow", "unshadow", "mimipenguin"]},
+      {"target_filename|contains": ["/etc/shadow", "/etc/gshadow"]}
+    ],
+    "exclude": {
+      "image|endswith": ["passwd", "sshd", "unix_chkpwd", "chage"]
+    }
+  },
+  {
+    "rule_id": "sigma-linux-suid-sudoers-privesc",
+    "title": "Linux SUID Bit or Sudoers Privilege Escalation",
+    "title_ar": "تصعيد صلاحيات على Linux عبر صلاحية SUID أو تعديل sudoers",
+    "level": "critical",
+    "description": "Detects chmod u+s / 4755 SUID assignment, NOPASSWD sudoers modification, or pkexec abuse.",
+    "logsource_category": "privilege_escalation",
+    "platforms": ["linux"],
+    "event_ids": [],
+    "tags": ["attack.privilege_escalation", "attack.t1548.001"],
+    "mitre_techniques": ["T1548.001"],
+    "match_any": [
+      {"command_line|contains": ["chmod u+s", "chmod +s", "chmod 4755", "chmod 4777", "nopasswd:all", "/etc/sudoers"]}
+    ],
+    "exclude": {
+      "command_line|contains": ["visudo -c"]
+    }
+  },
+  {
+    "rule_id": "sigma-linux-cron-persistence",
+    "title": "Linux Suspicious Cron Job Persistence",
+    "title_ar": "زرع مهمة مجدولة (Cron Job) للاستمرارية على خادم Linux",
+    "level": "high",
+    "description": "Detects adding suspicious payloads or remote scripts into crontab or /etc/cron*.",
+    "logsource_category": "persistence",
+    "platforms": ["linux"],
+    "event_ids": [],
+    "tags": ["attack.persistence", "attack.t1053.003"],
+    "mitre_techniques": ["T1053.003"],
+    "match_any": [
+      {"command_line|contains": ["crontab", "/etc/cron", "/var/spool/cron"]},
+      {"target_filename|contains": ["/etc/cron", "/var/spool/cron"]}
+    ],
+    "exclude": {
+      "command_line|contains": ["crontab -l", "logrotate", "certbot"]
+    }
+  },
+  {
+    "rule_id": "sigma-linux-systemd-persistence",
+    "title": "Linux Malicious Systemd Service Persistence",
+    "title_ar": "إنشاء أو تفعيل خدمة Systemd مشبوهة للاستمرارية على Linux",
+    "level": "high",
+    "description": "Detects creating a custom unit under /etc/systemd/system or enabling suspicious services.",
+    "logsource_category": "persistence",
+    "platforms": ["linux"],
+    "event_ids": [],
+    "tags": ["attack.persistence", "attack.t1543.002"],
+    "mitre_techniques": ["T1543.002"],
+    "match_any": [
+      {"command_line|contains": ["/etc/systemd/system/", "systemctl enable"]},
+      {"target_filename|contains": ["/etc/systemd/system/"]}
+    ],
+    "exclude": {
+      "command_line|contains": ["systemctl status", "systemctl restart nginx", "systemctl reload"]
+    }
+  },
+  {
+    "rule_id": "sigma-linux-curl-wget-pipe-shell",
+    "title": "Linux Remote Payload Download & Pipe to Shell",
+    "title_ar": "تنزيل وتشغيل سكربت خارجي مباشرة عبر curl/wget إلى sh/bash",
+    "level": "high",
+    "description": "Detects downloading remote payloads with curl or wget and piping straight into bash/sh.",
+    "logsource_category": "execution",
+    "platforms": ["linux"],
+    "event_ids": [],
+    "tags": ["attack.command_and_control", "attack.t1105"],
+    "mitre_techniques": ["T1105"],
+    "match_any": [
+      {"command_line|contains": ["| sh", "| bash", "|sh", "|bash", "chmod +x /tmp/", "wget http", "curl -fsSL http"]}
+    ],
+    "exclude": {
+      "command_line|contains": ["apt-get", "yum update", "healthcheck"]
+    }
+  },
+  {
+    "rule_id": "sigma-linux-log-history-tampering",
+    "title": "Linux Audit Log or Shell History Clearing",
+    "title_ar": "مسح سجلات التدقيق (auditd/var/log) أو سجل الأوامر على Linux",
+    "level": "high",
+    "description": "Detects clearing /var/log, disabling auditd rules, or wiping bash history.",
+    "logsource_category": "defense_evasion",
+    "platforms": ["linux"],
+    "event_ids": [],
+    "tags": ["attack.defense_evasion", "attack.t1070.002"],
+    "mitre_techniques": ["T1070.002"],
+    "match_any": [
+      {"command_line|contains": ["rm -rf /var/log", "rm -f /var/log", "truncate -s 0 /var/log", "shred -u /var/log", "auditctl -D", "history -c", "unset HISTFILE", "> /var/log/auth.log"]}
+    ]
+  },
+  {
+    "rule_id": "sigma-linux-local-user-backdoor",
+    "title": "Linux Backdoor User or Sudo Group Creation",
+    "title_ar": "إنشاء حساب مستخدم خلفي أو إضافته لمجموعة sudo/wheel على Linux",
+    "level": "high",
+    "description": "Detects creating a local Linux user or granting root/sudo/wheel group privileges.",
+    "logsource_category": "persistence",
+    "platforms": ["linux"],
+    "event_ids": [],
+    "tags": ["attack.persistence", "attack.t1136.001"],
+    "mitre_techniques": ["T1136.001"],
+    "match_any": [
+      {"command_line|contains": ["useradd ", "adduser ", "usermod -aG sudo", "usermod -aG wheel", "usermod -aG root", "useradd -o -u 0"]}
+    ]
+  },
+  {
+    "rule_id": "sigma-linux-kernel-module-load",
+    "title": "Linux Suspicious Kernel Module (Rootkit) Insertion",
+    "title_ar": "تحميل وحدة نواة Linux مشبوهة (احتمال Rootkit عبر insmod)",
+    "level": "critical",
+    "description": "Detects loading kernel modules from /tmp or /dev/shm using insmod/modprobe.",
+    "logsource_category": "persistence",
+    "platforms": ["linux"],
+    "event_ids": [],
+    "tags": ["attack.persistence", "attack.t1547.006"],
+    "mitre_techniques": ["T1547.006"],
+    "match_any": [
+      {"command_line|contains": ["insmod /tmp/", "insmod /dev/shm/", "insmod ./", "modprobe -f"]}
+    ]
+  },
+  {
+    "rule_id": "sigma-linux-container-escape",
+    "title": "Linux Docker / Container Escape Attempt",
+    "title_ar": "محاولة الهروب من حاوية Docker/Container على خادم Linux",
+    "level": "critical",
+    "description": "Detects container escape indicators via nsenter, docker.sock abuse, privileged host mount, or cgroup release_agent.",
+    "logsource_category": "privilege_escalation",
+    "platforms": ["linux"],
+    "event_ids": [],
+    "tags": ["attack.privilege_escalation", "attack.t1611"],
+    "mitre_techniques": ["T1611"],
+    "match_any": [
+      {"command_line|contains": ["nsenter --target 1", "nsenter --target=1", "nsenter -t 1", "nsenter -t1", "/var/run/docker.sock", "release_agent", "mount /dev/sda", "--privileged -v /:/host", "chroot /host"]}
+    ]
+  },
+  {
+    "rule_id": "sigma-linux-ld-preload-hijack",
+    "title": "Linux Dynamic Linker Hijacking (LD_PRELOAD / ld.so.preload)",
+    "title_ar": "اختطاف محمّل المكتبات الديناميكية على Linux عبر LD_PRELOAD",
+    "level": "critical",
+    "description": "Detects setting LD_PRELOAD or modifying /etc/ld.so.preload to inject shared libraries into Linux processes.",
+    "logsource_category": "privilege_escalation",
+    "platforms": ["linux"],
+    "event_ids": [],
+    "tags": ["attack.persistence", "attack.privilege_escalation", "attack.defense_evasion", "attack.t1574.006"],
+    "mitre_techniques": ["T1574.006"],
+    "match_any": [
+      {"command_line|contains": ["ld_preload=", "/etc/ld.so.preload", "ld_library_path=/tmp", "ld_library_path=/dev/shm"]},
+      {"target_filename|contains": ["/etc/ld.so.preload"]}
+    ]
+  },
+  {
+    "rule_id": "sigma-linux-ssh-tunnel-proxy",
+    "title": "Linux SSH Reverse Tunnel or SOCKS Proxy Pivoting",
+    "title_ar": "إنشاء نفق SSH عكسي أو وكيل SOCKS للالتفاف الشبكي على Linux",
+    "level": "high",
+    "description": "Detects ssh reverse port forwarding (-R), dynamic SOCKS proxies (-D), or chisel/ngrok tunneling.",
+    "logsource_category": "command_and_control",
+    "platforms": ["linux"],
+    "event_ids": [],
+    "tags": ["attack.command_and_control", "attack.t1572"],
+    "mitre_techniques": ["T1572"],
+    "match_any": [
+      {"command_line|contains|all": ["ssh ", " -r ", ":"]},
+      {"command_line|contains|all": ["ssh ", " -d "]},
+      {"command_line|contains": ["chisel client", "ngrok tcp", "frpc -c", "cloudflared tunnel", "trycloudflare.com"]}
+    ]
+  },
+  {
+    "rule_id": "sigma-linux-cloud-imds-theft",
+    "title": "Cloud Instance Metadata Service (IMDS) Credential Theft",
+    "title_ar": "محاولة سرقة مفاتيح السحابة من خدمة البيانات الوصفية (IMDS 169.254.169.254)",
+    "level": "critical",
+    "description": "Detects accessing AWS/GCP/Azure/ECS cloud instance metadata endpoints (169.254.169.254) for IAM tokens.",
+    "logsource_category": "credential_access",
+    "platforms": ["linux"],
+    "event_ids": [],
+    "tags": ["attack.credential_access", "attack.t1552.005"],
+    "mitre_techniques": ["T1552.005"],
+    "match_any": [
+      {"command_line|contains": ["169.254.169.254", "169.254.170.2", "metadata.google.internal"]}
+    ]
+  },
+  {
+    "rule_id": "sigma-linux-proc-memory-scrape",
+    "title": "Linux /proc/<pid>/mem Process Memory Credential Scraping",
+    "title_ar": "قراءة وسحب ذاكرة العمليات في Linux عبر /proc/<pid>/mem",
+    "level": "critical",
+    "description": "Detects direct reading of /proc/<pid>/mem via Python, gdb, gcore, or dd to scrape credentials.",
+    "logsource_category": "credential_access",
+    "platforms": ["linux"],
+    "event_ids": [],
+    "tags": ["attack.credential_access", "attack.t1003.007"],
+    "mitre_techniques": ["T1003.007"],
+    "match_any": [
+      {"command_line|re": ["/proc/(?:\\d+|self)/mem\\b"]},
+      {"command_line|contains": ["gcore ", "gdb -p "]}
+    ]
+  },
+  {
+    "rule_id": "sigma-linux-memfd-fileless-exec",
+    "title": "Linux Fileless In-Memory Execution via memfd_create (/proc/self/fd)",
+    "title_ar": "تنفيذ برمجية خبيثة في الذاكرة دون ملفات على Linux عبر memfd_create",
+    "level": "critical",
+    "description": "Detects fileless Linux ELF staging and execution via memfd_create and /proc/self/fd/ execution.",
+    "logsource_category": "defense_evasion",
+    "platforms": ["linux"],
+    "event_ids": [],
+    "tags": ["attack.defense_evasion", "attack.execution", "attack.t1620"],
+    "mitre_techniques": ["T1620"],
+    "match_any": [
+      {"command_line|contains": ["memfd_create", "/proc/self/fd/", "memfd:"]},
+      {"details|contains": ["memfd_create", "/proc/self/fd/"]}
+    ]
+  },
+  {
+    "rule_id": "sigma-linux-ebpf-rootkit-load",
+    "title": "Linux Offensive eBPF Program / Rootkit Loading (bpftool / tc bpf)",
+    "title_ar": "تحميل برنامج eBPF هجومي أو Rootkit داخل نواة Linux عبر bpftool",
+    "level": "critical",
+    "description": "Detects loading or attaching suspicious eBPF programs (BPFDoor / kprobe rootkits) via bpftool or tc filter bpf.",
+    "logsource_category": "defense_evasion",
+    "platforms": ["linux"],
+    "event_ids": [],
+    "tags": ["attack.defense_evasion", "attack.persistence", "attack.t1014"],
+    "mitre_techniques": ["T1014"],
+    "match_any": [
+      {"command_line|contains": ["bpftool prog load", "bpftool prog attach", "bpftool map update", "kprobe_getdents", "bpf_override_return"]},
+      {"command_line|contains|all": ["tc filter add", "bpf"]},
+      {"image|endswith": ["/bpftool"], "command_line|contains": ["load", "attach"]}
+    ],
+    "exclude": {
+      "command_line|contains": ["bpftool prog list", "bpftool prog show"]
+    }
+  },
+  {
+    "rule_id": "sigma-linux-k8s-token-secrets-theft",
+    "title": "Kubernetes ServiceAccount Token or Cluster Secrets Theft",
+    "title_ar": "سرقة رمز Kubernetes ServiceAccount أو أسرار العنقود (K8s Secrets)",
+    "level": "critical",
+    "description": "Detects reading Kubernetes ServiceAccount bearer tokens or dumping cluster-wide Kubernetes API secrets.",
+    "logsource_category": "credential_access",
+    "platforms": ["linux"],
+    "event_ids": [],
+    "tags": ["attack.credential_access", "attack.t1552.007"],
+    "mitre_techniques": ["T1552.007"],
+    "match_any": [
+      {"command_line|contains": ["/var/run/secrets/kubernetes.io/serviceaccount/token", "kubernetes.default.svc/api/v1/secrets", "kubectl get secrets --all-namespaces", "kubectl get secret -a"]},
+      {"target_filename|contains": ["/var/run/secrets/kubernetes.io/serviceaccount/token"]}
+    ]
+  },
+  {
+    "rule_id": "sigma-linux-pam-auth-backdoor",
+    "title": "Linux PAM Authentication Module Backdoor / Tampering",
+    "title_ar": "تعديل أو زرع باب خلفي في وحدات مصادقة Linux (PAM Backdoor)",
+    "level": "critical",
+    "description": "Detects tampering with /etc/pam.d/* or PAM shared libraries (e.g. pam_permit.so) to create persistent SSH/sudo authentication backdoors.",
+    "logsource_category": "credential_access",
+    "platforms": ["linux"],
+    "event_ids": [],
+    "tags": ["attack.persistence", "attack.credential_access", "attack.defense_evasion", "attack.t1556.003"],
+    "mitre_techniques": ["T1556.003"],
+    "match_any": [
+      {"command_line|contains": ["pam_permit.so", "/etc/pam.d/", "/lib/security/pam_", "/lib64/security/pam_", "/security/pam_"]},
+      {"target_filename|contains": ["/etc/pam.d/", "/lib/security/pam_", "/lib64/security/pam_"]}
+    ],
+    "exclude": {
+      "command_line|contains": ["cat /etc/pam.d/", "ls ", "grep ", "dpkg ", "rpm -v"]
+    }
+  },
+  {
+    "rule_id": "sigma-linux-udev-persistence",
+    "title": "Linux udev Hardware-Event Root Persistence (/etc/udev/rules.d/)",
+    "title_ar": "زرع استمرارية بصلاحيات الجذر عبر قواعد الأجهزة udev على Linux",
+    "level": "high",
+    "description": "Detects creating or modifying /etc/udev/rules.d/ rules with RUN+= or reloading udev rules for hardware/network-triggered root execution.",
+    "logsource_category": "persistence",
+    "platforms": ["linux"],
+    "event_ids": [],
+    "tags": ["attack.persistence", "attack.privilege_escalation", "attack.t1546"],
+    "mitre_techniques": ["T1546"],
+    "match_any": [
+      {"command_line|contains|all": ["/etc/udev/rules.d/", "run+="]},
+      {"command_line|contains": ["/etc/udev/rules.d/", "udevadm control --reload-rules"]},
+      {"target_filename|contains": ["/etc/udev/rules.d/"]}
+    ],
+    "exclude": {
+      "command_line|contains": ["cat /etc/udev/rules.d/", "ls ", "grep ", "dpkg ", "apt "]
+    }
+  }
+]

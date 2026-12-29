@@ -25,7 +25,9 @@ import asyncio
 import contextlib
 import logging
 import random
-from collections.abc import AsyncIterator, Callable, Sequence
+from collections.abc import AsyncIterator, Callable, Mapping, Sequence
+from dataclasses import replace
+from typing import Any
 
 from muharraqi.core.audio import MICROPHONE_FORMAT, SPEAKER_FORMAT, iter_frames
 from muharraqi.core.conversation import (
@@ -52,6 +54,7 @@ from muharraqi.core.ports import (
 from muharraqi.core.tools import ToolCall
 from muharraqi.kernel.backoff import Backoff, BackoffPolicy
 from muharraqi.kernel.dispatcher import ToolDispatcher
+from muharraqi.kernel.phone_reply import PhoneReplyGate
 from muharraqi.kernel.playback import PlaybackBuffer
 from muharraqi.tools.registry import ToolRegistry
 
@@ -151,7 +154,7 @@ class ConversationEngine:
         clock: Clock | None = None,
         healthy_session_seconds: float = 30.0,
         random_source: random.Random | None = None,
-        suppress_microphone_while_speaking: bool = True,
+        suppress_microphone_while_speaking: bool = False,
         instruction_factory: Callable[[], str] | None = None,
         proactive_idle_seconds: float = 0.0,
         startup_briefing: Callable[[], str] | None = None,
@@ -178,8 +181,10 @@ class ConversationEngine:
         self._alert_tasks: set[asyncio.Task[None]] = set()
 
         self._dispatcher = ToolDispatcher(
-            registry, presenter, system_message=self.post_system_message
+            registry, presenter, system_message=self.post_system_message,
+            phone_status=self.post_phone_status,
         )
+        self._phone_reply = PhoneReplyGate() if "android_task" in registry else None
         self._playback = PlaybackBuffer(audio_sink.format or SPEAKER_FORMAT)
         self._stop = asyncio.Event()
         self._resumption_handle: str | None = session_config.resumption_handle
@@ -201,6 +206,8 @@ class ConversationEngine:
         # reply is cut off after a word or two.
         self._suppress_while_speaking = suppress_microphone_while_speaking
         self._muted = False
+        self._last_microphone_send: float | None = None
+        self._microphone_chunks_sent = 0
         self._quiet_until = 0.0
 
         # Proactive check-ins: after this much user silence, inject one
@@ -249,6 +256,22 @@ class ConversationEngine:
 
     def toggle_mute(self) -> bool:
         return self.set_muted(not self._muted)
+
+    def voice_status(self) -> dict[str, object]:
+        """Report real uplink activity, not just that a voice callback is wired."""
+        recent = (self._session is not None and self._last_microphone_send is not None
+                  and self._clock.monotonic() - self._last_microphone_send < 2.0)
+        return {
+            "enabled": True,
+            "connected": self._session is not None,
+            "state": self._state.value,
+            "muted": self._muted,
+            "mode": "push_to_talk" if self._ptt else "hands_free",
+            "microphone_streaming": bool(recent and self._session is not None
+                                         and not self._microphone_is_gated()
+                                         and (not self._ptt or self._ptt_held)),
+            "chunks_sent": self._microphone_chunks_sent,
+        }
 
     def _hold_microphone(self) -> None:
         """Keep the gate shut for a moment; called while speech is in flight."""
@@ -434,6 +457,8 @@ class ConversationEngine:
 
     async def _run_session(self) -> None:
         """Own exactly one connection, from open to teardown."""
+        if self._phone_reply is not None:
+            self._phone_reply = PhoneReplyGate()  # No stale audio/results across reconnects.
         config = self._build_config()
         async with self._client.connect(config) as session:
             self._presenter.notice("Connected.")
@@ -452,6 +477,7 @@ class ConversationEngine:
                     group.create_task(self._pump_speaker(), name="playback")
                     group.create_task(self._pump_events(session, group), name="downlink")
                     group.create_task(self._pump_proactive(session), name="proactive")
+                    group.create_task(self._watch_stop(), name="stop")
                     if self._startup_briefing is not None and not self._briefed:
                         group.create_task(self._send_startup_briefing(), name="briefing")
             except BaseExceptionGroup as group_error:
@@ -469,6 +495,11 @@ class ConversationEngine:
             finally:
                 self._session = None
 
+    async def _watch_stop(self) -> None:
+        """Tear down a live session promptly when shutdown is requested."""
+        await self._stop.wait()
+        raise _SessionClosed
+
     async def _pump_microphone(self, session: RealtimeSession) -> None:
         """Stream microphone audio up for as long as the session lives."""
         async with self._audio_source.stream() as frames:
@@ -481,6 +512,8 @@ class ConversationEngine:
                 if self._microphone_is_gated():
                     continue
                 await session.send_audio(chunk)
+                self._last_microphone_send = self._clock.monotonic()
+                self._microphone_chunks_sent += 1
 
     async def _pump_speaker(self) -> None:
         """Play queued speech slices, tracking when speech starts and stops."""
@@ -592,6 +625,8 @@ class ConversationEngine:
             return
         await self._flush_ptt(session)
         await session.send_audio(chunk)
+        self._last_microphone_send = self._clock.monotonic()
+        self._microphone_chunks_sent += 1
 
     async def _flush_ptt(self, session: RealtimeSession) -> None:
         """Hand buffered speech to a freshly opened session, closing the turn
@@ -600,6 +635,8 @@ class ConversationEngine:
             buffered, self._ptt_buffer, self._ptt_buffered_bytes = self._ptt_buffer, [], 0
             for chunk in buffered:
                 await session.send_audio(chunk)
+                self._last_microphone_send = self._clock.monotonic()
+                self._microphone_chunks_sent += 1
         if self._ptt_release_pending:
             self._ptt_release_pending = False
             await session.end_audio_turn()
@@ -688,6 +725,9 @@ class ConversationEngine:
     ) -> None:
         match event:
             case AudioDelta(pcm=pcm):
+                if self._phone_reply is not None:
+                    self._phone_reply.feed_audio(pcm)
+                    return
                 if pcm:
                     # Shut the gate the moment speech is queued, not when the
                     # first slice reaches the speaker - the microphone must
@@ -696,6 +736,8 @@ class ConversationEngine:
                     await self._playback.feed(pcm)
 
             case Interrupted():
+                if self._phone_reply is not None:
+                    self._phone_reply.clear()
                 # Everything already queued is now stale speech; drop it so the
                 # assistant falls silent within one slice. Whatever was said up
                 # to the cut is a finished turn - commit it.
@@ -705,12 +747,19 @@ class ConversationEngine:
                 self._set_state(ConversationState.LISTENING)
 
             case UserTranscript(text=text, is_final=final):
+                if self._phone_reply is not None:
+                    self._phone_reply.new_user()
                 self._on_transcript("user", text, final)
 
             case AssistantTranscript(text=text, is_final=final):
+                if self._phone_reply is not None:
+                    self._phone_reply.feed_text(text)
+                    return
                 self._on_transcript("assistant", text, final)
 
             case ToolCallsRequested(calls=calls):
+                if self._phone_reply is not None and self._guard_phone_calls(calls):
+                    self._phone_reply.begin()
                 self._set_state(ConversationState.THINKING)
                 # Run tools off the event loop's critical path so audio and
                 # further events keep flowing while a tool works.
@@ -720,6 +769,8 @@ class ConversationEngine:
                 )
 
             case TurnComplete():
+                if self._phone_reply is not None:
+                    await self._release_phone_reply(session)
                 # The turn is over: commit whatever streamed this turn as one
                 # finished message before returning to listening.
                 self._flush_transcript()
@@ -780,11 +831,69 @@ class ConversationEngine:
         """Execute tool calls and hand the outcomes back to the model."""
         try:
             invocations = await self._dispatcher.dispatch_all(calls)
+            if self._phone_reply is not None and self._guard_phone_calls(calls):
+                expected = self._phone_reply.results(invocations)
+                # A trusted status, not a model-generated summary of a tap result.
+                last = invocations[-1]
+                invocations[-1] = replace(last, result=replace(
+                    last.result, text=last.result.text + self._phone_speech_instruction(expected),
+                ))
             await session.send_tool_results(invocations)
         except asyncio.CancelledError:
             raise
         except Exception:  # noqa: BLE001 - a tool reply must not kill the session
             _log.exception("failed to return tool results")
+
+    @staticmethod
+    def _guard_phone_calls(calls: Sequence[ToolCall]) -> bool:
+        return any(
+            (call.name == "android_task" and call.arguments.get("action") != "apps")
+            or (call.name == "android_control" and call.arguments.get("action") not in {
+                "status", "devices", "connect", "disconnect", "pair", "wireless_services",
+                "enable_wireless", "read_screen", "playback_status", "list_apps", "screenshot",
+            })
+            for call in calls
+        )
+
+    @staticmethod
+    def _phone_speech_instruction(expected: str) -> str:
+        return "\n[PHONE_STATUS_SPEECH] Say EXACTLY this status, with no additions: " + expected
+
+    async def _release_phone_reply(self, session: RealtimeSession) -> None:
+        gate = self._phone_reply
+        assert gate is not None
+        if gate.allowed():
+            if gate.text:
+                self._on_transcript("assistant", gate.expected if gate.active else gate.text, True)
+            for pcm in gate.audio:
+                self._hold_microphone()
+                await self._playback.feed(pcm)
+            gate.clear()
+        elif not gate.pending and gate.active and gate.expected and not gate.retry:
+            gate.clear()
+            gate.retry = True
+            # One retry only. An inaccurate paraphrase never reaches the speaker.
+            self._presenter.notice(gate.expected)
+            await session.send_text(self._phone_speech_instruction(gate.expected))
+        else:
+            gate.clear()
+
+    def post_phone_status(self, status: Mapping[str, Any]) -> None:
+        """Worker-only status channel, separate from arbitrary tool alerts."""
+        loop = self._loop
+        if loop is None or loop.is_closed():
+            self._presenter.notice(str(status.get("announcement", "نتيجة الهاتف غير مؤكدة.")))
+            return
+
+        def deliver() -> None:
+            if self._phone_reply is None:
+                return
+            expected = self._phone_reply.status(status)
+            self._playback.clear()
+            self.post_system_message(self._phone_speech_instruction(expected))
+
+        with contextlib.suppress(RuntimeError):
+            loop.call_soon_threadsafe(deliver)
 
     # ------------------------------------------------------------------ manual
 
@@ -801,6 +910,8 @@ class ConversationEngine:
         if session is None:
             return False
         self._note_user_activity()
+        if self._phone_reply is not None:
+            self._phone_reply.new_user()
         self._set_state(ConversationState.THINKING)
         await session.send_text(text, end_of_turn=True)
         return True
@@ -885,6 +996,8 @@ class ConversationEngine:
 
     def interrupt(self) -> int:
         """Stop the assistant talking immediately. Returns slices discarded."""
+        if self._phone_reply is not None:
+            self._phone_reply.clear()
         dropped = self._playback.clear()
         if self._state is ConversationState.SPEAKING:
             self._set_state(ConversationState.LISTENING)

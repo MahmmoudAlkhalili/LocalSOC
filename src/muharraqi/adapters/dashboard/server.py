@@ -67,6 +67,7 @@ _SCREENS: dict[str, str] = {
     "/2brain": "brain_net.html",
     "/mind": "brain3d.html",
     "/terminals": "terminals.html",
+    "/phone": "phone.html",
     "/vault": "vault.html",
     "/radar": "muharraqi_radar.html",
     "/welcome": "welcome.html",
@@ -86,6 +87,7 @@ _NAV_ITEMS: tuple[tuple[str, str], ...] = (
     ("/network", "Network"),
     ("/mind", "Mind"),
     ("/terminals", "Terminals"),
+    ("/phone", "Phone"),
     ("/vault", "Vault"),
     ("/radar", "Radar"),
 )
@@ -248,7 +250,11 @@ class DashboardServer:
             attribute = "install_signal_handlers"
             replacement = lambda: None  # noqa: E731
         setattr(server, attribute, replacement)
-        await server.serve()
+        try:
+            await server.serve()
+        finally:
+            if self._hub.on_phone_shutdown is not None:
+                self._hub.on_phone_shutdown()
 
     # ------------------------------------------------------------- internals
 
@@ -258,7 +264,7 @@ class DashboardServer:
 
     def _build_app(self) -> Any:
         from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
-        from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
+        from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Response
         from fastapi.staticfiles import StaticFiles
 
         app = FastAPI(title="Muharraqi Dashboard", docs_url=None, redoc_url=None)
@@ -606,6 +612,64 @@ class DashboardServer:
                 {"type": "answer", "text": record["text"], "kind": record["kind"]}
             )
             return {"ok": True}
+
+        @app.get("/phone-data")
+        async def phone_data(request: Request) -> Any:
+            denied = guard(request)
+            if denied is not None:
+                return denied
+            if hub.on_phone is None:
+                return JSONResponse({"error": "phone board is not wired"}, status_code=503)
+            result = await asyncio.to_thread(hub.on_phone, {"action": "status"})
+            result = {**result, "voice": (hub.on_voice_status() if hub.on_voice_status else
+                                          {"enabled": False, "connected": False,
+                                           "microphone_streaming": False})}
+            return JSONResponse(result, headers={"Cache-Control": "no-store"})
+
+        @app.get("/api/phone/screen")
+        async def phone_screen(request: Request) -> Any:
+            denied = guard(request)
+            if denied is not None:
+                return denied
+            image = None
+            if hub.on_phone_screen is not None:
+                image = await asyncio.to_thread(
+                    hub.on_phone_screen, request.query_params.get("job_id", "")
+                )
+            if image is None:
+                return JSONResponse({"error": "no screen captured"}, status_code=404)
+            return Response(image, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+
+        @app.post("/api/phone")
+        async def phone_action(request: Request) -> Any:
+            denied = guard(request)
+            if denied is not None:
+                return denied
+            # Cookie alone is insufficient for state changes. A cross-origin form
+            # cannot send this custom header; no permissive CORS is configured.
+            if request.headers.get("x-muharraqi-phone") != "1":
+                return JSONResponse({"error": "missing phone request header"}, status_code=403)
+            if hub.on_phone is None:
+                return JSONResponse({"error": "phone board is not wired"}, status_code=503)
+            try:
+                raw = bytearray()
+                async for chunk in request.stream():
+                    raw.extend(chunk)
+                    if len(raw) > 16_384:
+                        return JSONResponse({"error": "request too large"}, status_code=413)
+                import json
+
+                body = json.loads(raw)
+                if not isinstance(body, dict):
+                    raise ValueError("expected a JSON object")
+                if not isinstance(body.get("action"), str):
+                    raise ValueError("action must be a string")
+                result = await asyncio.to_thread(hub.on_phone, body)
+            except ValueError as exc:
+                return JSONResponse({"error": str(exc)}, status_code=400)
+            except RuntimeError as exc:
+                return JSONResponse({"error": str(exc)}, status_code=409)
+            return JSONResponse(result, headers={"Cache-Control": "no-store"})
 
         @app.get("/terminals-data")
         async def terminals_data(request: Request) -> Any:

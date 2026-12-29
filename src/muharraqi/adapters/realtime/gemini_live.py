@@ -152,6 +152,7 @@ class _GeminiSession:
                 response={
                     "result": invocation.result.text,
                     "silent": invocation.result.silent,
+                    "failed": invocation.result.failed,
                 },
             )
             for invocation in invocations
@@ -206,9 +207,6 @@ class _GeminiSession:
             if getattr(server_content, "interrupted", False):
                 events.append(Interrupted())
 
-            if getattr(server_content, "turn_complete", False):
-                events.append(TurnComplete())
-
         tool_call = getattr(message, "tool_call", None)
         if tool_call is not None:
             calls = tuple(
@@ -230,6 +228,11 @@ class _GeminiSession:
                     resumable=bool(getattr(resumption, "resumable", False)),
                 )
             )
+
+        # Tool calls in the same packet must arm the speech guard BEFORE a
+        # turn boundary can release audio generated ahead of their result.
+        if server_content is not None and getattr(server_content, "turn_complete", False):
+            events.append(TurnComplete())
 
         return events
 

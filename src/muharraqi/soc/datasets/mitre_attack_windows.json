@@ -1,0 +1,362 @@
+[
+  {
+    "technique_id": "T1059.001",
+    "name": "Command and Scripting Interpreter: PowerShell",
+    "tactics": ["Execution"],
+    "description": "Adversaries abuse PowerShell commands and scripts for execution, often using encoded commands (-enc/-EncodedCommand), hidden windows (-w hidden), download cradles (IEX/DownloadString), or execution policy bypass (-ep bypass).",
+    "detection": "Monitor Sysmon Event ID 1 and Windows Event 4688/4104 for powershell.exe or pwsh.exe launched with -EncodedCommand, -nop, -w hidden, Invoke-Expression, DownloadString, or from suspicious parent processes like winword.exe, cmd.exe, or wmiprvse.exe.",
+    "mitigation": "Decode and inspect the PowerShell payload; isolate the host if malicious; enable Script Block Logging and Constrained Language Mode; revoke compromised session tokens.",
+    "keywords": ["powershell", "pwsh", "encodedcommand", "-enc", "-nop", "hidden", "downloadstring", "iex", "invoke-expression", "bypass", "script", "webclient"]
+  },
+  {
+    "technique_id": "T1059.003",
+    "name": "Command and Scripting Interpreter: Windows Command Shell",
+    "tactics": ["Execution"],
+    "description": "Adversaries abuse the Windows command shell (cmd.exe) for execution of commands, batch scripts, and chaining discovery or payload commands.",
+    "detection": "Monitor cmd.exe process creation (Sysmon Event ID 1 / 4688) with unusual parent processes, chained commands (&, &&, |), or obfuscated caret characters.",
+    "mitigation": "Review the full process tree and child processes spawned by cmd.exe; verify legitimacy with the account owner; restrict scripting permissions.",
+    "keywords": ["cmd.exe", "command shell", "batch", "/c", "/k", "comspec", "cmd"]
+  },
+  {
+    "technique_id": "T1059.005",
+    "name": "Command and Scripting Interpreter: Visual Basic",
+    "tactics": ["Execution"],
+    "description": "Adversaries abuse VBScript via wscript.exe or cscript.exe to execute malicious scripts, droppers, or lateral movement payloads.",
+    "detection": "Monitor wscript.exe and cscript.exe launching .vbs or .vbe files from Temp, AppData, or Public directories.",
+    "mitigation": "Quarantine the script file, review child processes and network connections, and disable Windows Script Host where unused.",
+    "keywords": ["wscript", "cscript", "vbs", "vbscript", "vbe"]
+  },
+  {
+    "technique_id": "T1003.001",
+    "name": "OS Credential Dumping: LSASS Memory",
+    "tactics": ["Credential Access"],
+    "description": "Adversaries attempt to access credential material stored in the process memory of the Local Security Authority Subsystem Service (lsass.exe) using tools such as Mimikatz, ProcDump, comsvcs.dll MiniDump, or Task Manager.",
+    "detection": "Monitor Sysmon Event ID 10 (ProcessAccess) targeting lsass.exe with high-privilege GrantedAccess masks (0x1010, 0x1410, 0x1438, 0x1fffff) and Sysmon Event ID 1 for procdump, comsvcs.dll MiniDump, or sekurlsa.",
+    "mitigation": "Immediately isolate the endpoint, force password resets for all accounts logged into the host, reset Kerberos KRBTGT if privileged accounts were exposed, and enable Credential Guard / PPL for LSASS.",
+    "keywords": ["lsass", "lsass.exe", "procdump", "mimikatz", "minidump", "comsvcs.dll", "sekurlsa", "grantedaccess", "0x1010", "0x1fffff", "credential", "dump", "eventid 10"]
+  },
+  {
+    "technique_id": "T1003.002",
+    "name": "OS Credential Dumping: Security Account Manager",
+    "tactics": ["Credential Access"],
+    "description": "Adversaries attempt to extract credential material from the Security Account Manager (SAM) registry hive using reg.exe save HKLM\\SAM or volume shadow copies.",
+    "detection": "Monitor reg.exe save commands targeting HKLM\\SAM, HKLM\\SYSTEM, or HKLM\\SECURITY.",
+    "mitigation": "Delete exported hive dumps, rotate local administrator credentials (LAPS), and investigate lateral movement from the host.",
+    "keywords": ["reg.exe", "hklm\\sam", "hklm\\system", "hklm\\security", "sam", "hive", "save"]
+  },
+  {
+    "technique_id": "T1003.003",
+    "name": "OS Credential Dumping: NTDS",
+    "tactics": ["Credential Access"],
+    "description": "Adversaries access or copy the Active Directory database file (ntds.dit) using ntdsutil.exe, vssadmin, or Volume Shadow Copy to extract domain password hashes.",
+    "detection": "Monitor ntdsutil.exe with 'ac i ntds', 'ifm', or copying ntds.dit from shadow copies.",
+    "mitigation": "Treat as critical domain compromise; isolate the domain controller, audit privileged accounts, and plan double KRBTGT reset.",
+    "keywords": ["ntds.dit", "ntdsutil", "ifm", "active directory", "domain controller"]
+  },
+  {
+    "technique_id": "T1053.005",
+    "name": "Scheduled Task/Job: Scheduled Task",
+    "tactics": ["Execution", "Persistence", "Privilege Escalation"],
+    "description": "Adversaries abuse the Windows Task Scheduler (schtasks.exe, at.exe, Register-ScheduledTask) to execute malicious payloads at logon, startup, or recurring intervals.",
+    "detection": "Monitor schtasks.exe /create (Sysmon Event ID 1) and Windows Security Event ID 4698 for newly created scheduled tasks pointing to Temp, AppData, Public, or scripting interpreters.",
+    "mitigation": "Inspect and delete the unauthorized scheduled task (`schtasks /delete`), inspect the target binary/script, and check for related persistence mechanisms.",
+    "keywords": ["schtasks", "schtasks.exe", "/create", "/sc", "onlogon", "onstart", "scheduled task", "task scheduler", "4698", "register-scheduledtask"]
+  },
+  {
+    "technique_id": "T1547.001",
+    "name": "Boot or Logon Autostart Execution: Registry Run Keys / Startup Folder",
+    "tactics": ["Persistence", "Privilege Escalation"],
+    "description": "Adversaries achieve persistence by adding a program to Windows Registry Run/RunOnce keys (HKLM/HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run) or placing files in the Startup folder.",
+    "detection": "Monitor Sysmon Event ID 13 (RegistryEvent Value Set) and reg.exe add commands modifying CurrentVersion\\Run, RunOnce, or Startup folders.",
+    "mitigation": "Remove the unauthorized registry value, quarantine the referenced executable, and audit other persistence keys.",
+    "keywords": ["currentversion\\run", "runonce", "registry", "reg add", "eventid 13", "startup", "hkcu", "hklm", "autostart", "persistence"]
+  },
+  {
+    "technique_id": "T1543.003",
+    "name": "Create or Modify System Process: Windows Service",
+    "tactics": ["Persistence", "Privilege Escalation"],
+    "description": "Adversaries create or modify Windows services using sc.exe, New-Service, or registry modifications to repeatedly execute malicious payloads with SYSTEM privileges.",
+    "detection": "Monitor sc.exe create/config, Windows Event ID 7045/4697, and registry changes under HKLM\\SYSTEM\\CurrentControlSet\\Services.",
+    "mitigation": "Stop and delete the malicious service (`sc stop` / `sc delete`), quarantine the service binary, and review privileges used to install it.",
+    "keywords": ["sc.exe", "create", "binpath", "service", "7045", "4697", "services"]
+  },
+  {
+    "technique_id": "T1218.011",
+    "name": "System Binary Proxy Execution: Rundll32",
+    "tactics": ["Defense Evasion"],
+    "description": "Adversaries abuse rundll32.exe to proxy execution of malicious DLLs, JavaScript/VBScript protocol handlers, or payloads stored in non-standard paths like Temp or AppData.",
+    "detection": "Monitor Sysmon Event ID 1 for rundll32.exe executing DLLs from AppData, Temp, Public, or invoking javascript:, shell32.dll, or ordinal exports (#1).",
+    "mitigation": "Terminate the rundll32.exe process, acquire and analyze the referenced DLL or script, and check outbound C2 connections.",
+    "keywords": ["rundll32", "rundll32.exe", "javascript:", "dll", "control_rundll", "shell32", "proxy execution", "ordinal"]
+  },
+  {
+    "technique_id": "T1218.005",
+    "name": "System Binary Proxy Execution: Mshta",
+    "tactics": ["Defense Evasion"],
+    "description": "Adversaries abuse mshta.exe to execute malicious HTML Applications (.hta) or inline VBScript/JavaScript payloads directly from remote HTTP/HTTPS URLs.",
+    "detection": "Monitor mshta.exe process creation (Sysmon Event ID 1) with http://, https://, vbscript:, javascript:, or .hta files in user-writable folders.",
+    "mitigation": "Terminate mshta.exe and any child processes, block the remote URL/domain at the proxy/firewall, and disable HTA execution via AppLocker/WDAC.",
+    "keywords": ["mshta", "mshta.exe", ".hta", "vbscript:", "javascript:", "http://", "https://", "html application"]
+  },
+  {
+    "technique_id": "T1218.010",
+    "name": "System Binary Proxy Execution: Regsvr32",
+    "tactics": ["Defense Evasion"],
+    "description": "Adversaries abuse regsvr32.exe (/s /n /u /i:http://... scrobj.dll) to execute remote COM scriptlets and bypass application control.",
+    "detection": "Monitor regsvr32.exe with /i:http, scrobj.dll, or unusual command-line flags.",
+    "mitigation": "Block outbound requests from regsvr32.exe, isolate the host, and collect the scriptlet URL or DLL for analysis.",
+    "keywords": ["regsvr32", "regsvr32.exe", "scrobj.dll", "/i:http", "scriptlet"]
+  },
+  {
+    "technique_id": "T1105",
+    "name": "Ingress Tool Transfer",
+    "tactics": ["Command and Control"],
+    "description": "Adversaries transfer tools or secondary payloads from an external system into the compromised environment using certutil.exe (-urlcache -split -f), bitsadmin.exe (/transfer), curl.exe, or PowerShell Invoke-WebRequest.",
+    "detection": "Monitor Sysmon Event ID 1 and 3 for certutil.exe with -urlcache/-f, bitsadmin /transfer, curl/wget downloading executables into Public, Temp, or ProgramData.",
+    "mitigation": "Block the source IP/URL at the perimeter, quarantine the downloaded file, compute its hash for enterprise hunting, and inspect execution history.",
+    "keywords": ["certutil", "certutil.exe", "-urlcache", "-split", "bitsadmin", "/transfer", "curl", "invoke-webrequest", "download", "http://", "https://", "ingress"]
+  },
+  {
+    "technique_id": "T1140",
+    "name": "Deobfuscate/Decode Files or Information",
+    "tactics": ["Defense Evasion"],
+    "description": "Adversaries use utilities such as certutil.exe (-decode / -decodehex) or PowerShell Base64 decoding to reveal obfuscated payloads after delivery.",
+    "detection": "Monitor certutil.exe with -decode or -decodehex writing executable files or scripts to disk.",
+    "mitigation": "Collect both the encoded and decoded artifacts, quarantine the decoded payload, and trace how the encoded file arrived.",
+    "keywords": ["certutil", "-decode", "-decodehex", "base64", "deobfuscate", "frombase64string"]
+  },
+  {
+    "technique_id": "T1047",
+    "name": "Windows Management Instrumentation",
+    "tactics": ["Execution"],
+    "description": "Adversaries abuse WMI (wmic.exe process call create, Invoke-WmiMethod, WmiPrvSE.exe) to execute local or remote commands, enumerate systems, or move laterally.",
+    "detection": "Monitor wmic.exe with 'process call create' or '/node:', and suspicious child processes spawned by WmiPrvSE.exe (Sysmon Event ID 1).",
+    "mitigation": "Inspect the spawned command and target node, restrict WMI remote execution via firewall and permissions, and check for lateral movement.",
+    "keywords": ["wmic", "wmic.exe", "process call create", "wmiprvse", "wmi", "/node:", "invoke-wmimethod"]
+  },
+  {
+    "technique_id": "T1562.001",
+    "name": "Impair Defenses: Disable or Modify Tools",
+    "tactics": ["Defense Evasion"],
+    "description": "Adversaries disable or tamper with security tools such as Windows Defender (Set-MpPreference -DisableRealtimeMonitoring, Add-MpPreference -ExclusionPath, sc stop WinDefend) to evade detection.",
+    "detection": "Monitor PowerShell/cmd commands containing Set-MpPreference, DisableRealtimeMonitoring, DisableBehaviorMonitoring, Add-MpPreference -ExclusionPath, or sc stop/config WinDefend.",
+    "mitigation": "Re-enable Defender tamper protection and real-time monitoring, remove unauthorized exclusions, isolate the host, and hunt for follow-on payloads.",
+    "keywords": ["set-mppreference", "disablerealtimemonitoring", "add-mppreference", "exclusionpath", "windefend", "defender", "tamper", "sc stop", "disable", "impair defenses"]
+  },
+  {
+    "technique_id": "T1490",
+    "name": "Inhibit System Recovery",
+    "tactics": ["Impact"],
+    "description": "Adversaries delete Volume Shadow Copies, disable Windows recovery, or wipe backups using vssadmin.exe delete shadows, wmic shadowcopy delete, wbadmin delete catalog, or bcdedit recoveryenabled no (classic pre-ransomware behavior).",
+    "detection": "Monitor Sysmon Event ID 1 for vssadmin.exe delete shadows, wmic shadowcopy delete, wbadmin delete, or bcdedit /set recoveryenabled no.",
+    "mitigation": "CRITICAL ransomware indicator: immediately isolate the host from the network, check for active file encryption, verify offline backups, and initiate incident response.",
+    "keywords": ["vssadmin", "vssadmin.exe", "delete shadows", "shadowcopy", "wbadmin", "bcdedit", "recoveryenabled", "ransomware", "backup", "shadows"]
+  },
+  {
+    "technique_id": "T1070.001",
+    "name": "Indicator Removal: Clear Windows Event Logs",
+    "tactics": ["Defense Evasion"],
+    "description": "Adversaries clear Windows Event Logs (Security, System, Sysmon, PowerShell) using wevtutil.exe cl, Clear-EventLog, or Remove-EventLog to hide forensic evidence.",
+    "detection": "Monitor wevtutil.exe with 'cl' or 'clear-log', Clear-EventLog, and Windows Event ID 1102 / 104.",
+    "mitigation": "Preserve external SIEM/forwarded logs immediately, investigate what activity preceded the log wipe, and restrict event log clearing permissions.",
+    "keywords": ["wevtutil", "wevtutil.exe", "cl ", "clear-log", "clear-eventlog", "1102", "event log", "security", "sysmon"]
+  },
+  {
+    "technique_id": "T1055",
+    "name": "Process Injection",
+    "tactics": ["Defense Evasion", "Privilege Escalation"],
+    "description": "Adversaries inject code into the address space of a live legitimate process (e.g., explorer.exe, svchost.exe, notepad.exe) via CreateRemoteThread, DLL injection, or process hollowing to evade process-based defenses.",
+    "detection": "Monitor Sysmon Event ID 8 (CreateRemoteThread) where SourceImage is an unusual or user-writable binary injecting into explorer.exe, svchost.exe, or lsass.exe.",
+    "mitigation": "Capture memory dump of the target and source processes for malware analysis, terminate the injected process, and isolate the endpoint.",
+    "keywords": ["createremotethread", "eventid 8", "process injection", "sourceimage", "targetimage", "inject", "hollowing", "explorer.exe", "svchost.exe"]
+  },
+  {
+    "technique_id": "T1087.001",
+    "name": "Account Discovery: Local Account",
+    "tactics": ["Discovery"],
+    "description": "Adversaries enumerate local user accounts and local administrators using net.exe user, net localgroup administrators, or Get-LocalUser.",
+    "detection": "Monitor net.exe / net1.exe user or localgroup administrators executed shortly after suspicious process creation.",
+    "mitigation": "Correlate with parent process and subsequent lateral movement or privilege escalation activity.",
+    "keywords": ["net.exe", "net1.exe", "net user", "localgroup", "administrators", "get-localuser", "local account", "discovery"]
+  },
+  {
+    "technique_id": "T1087.002",
+    "name": "Account Discovery: Domain Account",
+    "tactics": ["Discovery"],
+    "description": "Adversaries enumerate Active Directory domain accounts and privileged groups using net.exe user /domain, net group 'Domain Admins' /domain, nltest, or PowerView.",
+    "detection": "Monitor net.exe or net1.exe with '/domain', 'Domain Admins', 'Enterprise Admins', or dsquery/Get-ADUser from non-admin workstations.",
+    "mitigation": "Check whether the initiating user normally performs AD administration; hunt for Kerberoasting, Pass-the-Hash, or lateral movement from the host.",
+    "keywords": ["net.exe", "net1.exe", "/domain", "domain admins", "enterprise admins", "net group", "aduser", "dsquery", "domain account", "discovery"]
+  },
+  {
+    "technique_id": "T1021.002",
+    "name": "Remote Services: SMB/Windows Admin Shares",
+    "tactics": ["Lateral Movement"],
+    "description": "Adversaries use valid accounts to interact with remote network shares (ADMIN$, C$, IPC$) via net use, PsExec, or SMB to copy payloads and move laterally.",
+    "detection": "Monitor net.exe use targeting \\\\*\\ADMIN$, \\\\*\\C$, or IPC$, PsExec service installation (PSEXESVC), and Sysmon Event ID 3 on port 445.",
+    "mitigation": "Verify the source and destination hosts, check for compromised credentials, restrict lateral SMB between workstations, and inspect files written to ADMIN$/C$.",
+    "keywords": ["net use", "admin$", "c$", "ipc$", "smb", "psexec", "psexesvc", "445", "lateral movement", "remote share"]
+  },
+  {
+    "technique_id": "T1021.001",
+    "name": "Remote Services: Remote Desktop Protocol",
+    "tactics": ["Lateral Movement"],
+    "description": "Adversaries use RDP (mstsc.exe, port 3389, Event ID 4624 Logon Type 10) with stolen credentials to interactively log into remote systems.",
+    "detection": "Monitor unusual RDP logons (Event 4624 Type 10), mstsc.exe launches, or outbound port 3389 connections from non-admin hosts.",
+    "mitigation": "Confirm authorization with the account owner, enforce MFA/NLA on RDP, and restrict RDP via jump hosts.",
+    "keywords": ["rdp", "mstsc", "3389", "logon type 10", "remote desktop"]
+  },
+  {
+    "technique_id": "T1018",
+    "name": "Remote System Discovery",
+    "tactics": ["Discovery"],
+    "description": "Adversaries enumerate remote hosts on the network using net view, arp -a, ping sweeps, nltest /dclist, or AD computer queries.",
+    "detection": "Monitor net view, nltest /dclist, arp -a, or rapid internal network scans from endpoints.",
+    "mitigation": "Review the originating process and correlate with other reconnaissance or lateral movement alerts.",
+    "keywords": ["net view", "nltest", "dclist", "arp -a", "discovery", "remote system"]
+  },
+  {
+    "technique_id": "T1082",
+    "name": "System Information Discovery",
+    "tactics": ["Discovery"],
+    "description": "Adversaries gather detailed information about the operating system and hardware using systeminfo.exe, hostname, ver, or wmic os.",
+    "detection": "Monitor systeminfo.exe or chained discovery commands executed by scripts or suspicious parents.",
+    "mitigation": "Correlate with nearby execution or credential access events to determine if reconnaissance is part of an intrusion.",
+    "keywords": ["systeminfo", "hostname", "whoami", "wmic os", "system information"]
+  },
+  {
+    "technique_id": "T1033",
+    "name": "System Owner/User Discovery",
+    "tactics": ["Discovery"],
+    "description": "Adversaries identify the primary user, currently logged in user, or privileges using whoami /all, quser, or query user.",
+    "detection": "Monitor whoami.exe (/all, /priv, /groups) spawned by web servers, Office apps, or unusual scripts.",
+    "mitigation": "Investigate the parent process that executed whoami to identify potential initial access or webshell activity.",
+    "keywords": ["whoami", "/all", "/priv", "quser", "query user"]
+  },
+  {
+    "technique_id": "T1016",
+    "name": "System Network Configuration Discovery",
+    "tactics": ["Discovery"],
+    "description": "Adversaries look for details about network configuration and settings using ipconfig /all, route print, netsh, or nslookup.",
+    "detection": "Monitor ipconfig /all or netsh commands spawned from suspicious scripts or non-interactive shells.",
+    "mitigation": "Correlate with other host discovery commands and outbound network connections.",
+    "keywords": ["ipconfig", "netsh", "route print", "network configuration"]
+  },
+  {
+    "technique_id": "T1071.001",
+    "name": "Application Layer Protocol: Web Protocols",
+    "tactics": ["Command and Control"],
+    "description": "Adversaries communicate using HTTP/HTTPS web protocols to blend command and control traffic with normal web browsing.",
+    "detection": "Monitor Sysmon Event ID 3 (NetworkConnect) for unusual processes (powershell.exe, rundll32.exe, mshta.exe, binaries in Temp/Public) making outbound HTTP/HTTPS connections.",
+    "mitigation": "Inspect proxy/DNS logs for beaconing patterns, block suspicious external IPs/domains, and isolate infected hosts.",
+    "keywords": ["eventid 3", "networkconnect", "http", "https", "port 80", "port 443", "beacon", "c2", "command and control"]
+  },
+  {
+    "technique_id": "T1569.002",
+    "name": "System Services: Service Execution",
+    "tactics": ["Execution"],
+    "description": "Adversaries abuse the Windows Service Control Manager (sc.exe start, PsExec) to execute malicious commands or payloads as services.",
+    "detection": "Monitor sc.exe start/create and services.exe spawning cmd.exe or powershell.exe.",
+    "mitigation": "Stop the unauthorized service, remove it, and inspect the binary and parent trigger.",
+    "keywords": ["services.exe", "sc start", "psexec", "service execution"]
+  },
+  {
+    "technique_id": "T1548.002",
+    "name": "Abuse Elevation Control Mechanism: Bypass User Account Control",
+    "tactics": ["Privilege Escalation", "Defense Evasion"],
+    "description": "Adversaries bypass UAC mechanisms using auto-elevating binaries such as fodhelper.exe, eventvwr.exe, or sdclt.exe paired with HKCU\\Software\\Classes\\ms-settings registry hijacking.",
+    "detection": "Monitor registry writes to Software\\Classes\\ms-settings\\shell\\open\\command and suspicious child processes of fodhelper.exe or eventvwr.exe.",
+    "mitigation": "Delete the hijacked HKCU registry key, set UAC to Always Notify, and investigate elevated actions taken afterward.",
+    "keywords": ["fodhelper", "eventvwr", "sdclt", "ms-settings", "uac", "bypass"]
+  },
+  {
+    "technique_id": "T1036.005",
+    "name": "Masquerading: Match Legitimate Name or Location",
+    "tactics": ["Defense Evasion"],
+    "description": "Adversaries name malicious executables to resemble legitimate Windows binaries (e.g., svchost.exe, lsass.exe, csrss.exe) placed outside System32, such as Temp, AppData, or Public.",
+    "detection": "Monitor processes named svchost.exe, lsass.exe, or services.exe executing from paths outside C:\\Windows\\System32.",
+    "mitigation": "Terminate and quarantine the masquerading binary, verify file signatures, and check persistence entries.",
+    "keywords": ["masquerading", "svchost", "temp", "public", "appdata", "system32", "spoof"]
+  },
+  {
+    "technique_id": "T1560.001",
+    "name": "Archive Collected Data: Archive via Utility",
+    "tactics": ["Collection"],
+    "description": "Adversaries compress and/or encrypt collected data prior to exfiltration using 7z.exe, rar.exe, tar.exe, or PowerShell Compress-Archive.",
+    "detection": "Monitor 7z.exe, rar.exe, or Compress-Archive creating archives in Temp/Public with password flags (-p).",
+    "mitigation": "Inspect archived contents for sensitive data exposure and hunt for exfiltration channels.",
+    "keywords": ["7z.exe", "rar.exe", "compress-archive", "archive", "exfiltration", "staging"]
+  },
+  {
+    "technique_id": "T1136.001",
+    "name": "Create Account: Local Account",
+    "tactics": ["Persistence"],
+    "description": "Adversaries create a new local user account (`net user <name> <pass> /add`) and often add it to the local Administrators group to maintain persistent access.",
+    "detection": "Monitor net.exe user /add and Windows Security Event ID 4720 (user account created) and 4732 (member added to local group).",
+    "mitigation": "Disable and remove the unauthorized account, audit actions performed by it, and identify how admin rights were obtained.",
+    "keywords": ["net user", "/add", "4720", "4732", "create account", "localgroup administrators"]
+  },
+  {
+    "technique_id": "T1110.001",
+    "name": "Brute Force: Password Guessing",
+    "tactics": ["Credential Access"],
+    "description": "Adversaries repeatedly guess passwords against accounts resulting in bursts of failed logon events (Windows Event ID 4625).",
+    "detection": "Monitor high volumes of Event ID 4625 failed logons from a single source IP or targeting multiple accounts.",
+    "mitigation": "Block offending source IPs, enforce account lockout and MFA, and check if any 4624 success followed the failures.",
+    "keywords": ["4625", "failed logon", "brute force", "password guessing", "authentication"]
+  },
+  {
+    "technique_id": "T1059.007",
+    "name": "Command and Scripting Interpreter: JavaScript",
+    "tactics": ["Execution"],
+    "description": "Adversaries execute malicious JavaScript/JScript payloads via wscript.exe, cscript.exe, or node.exe.",
+    "detection": "Monitor wscript.exe or cscript.exe executing .js or .jse files from Downloads, Temp, or AppData.",
+    "mitigation": "Quarantine the .js/.jse file, inspect network activity, and disable JScript file association execution.",
+    "keywords": ["jscript", ".js", ".jse", "wscript", "cscript", "javascript"]
+  },
+  {
+    "technique_id": "T1204.002",
+    "name": "User Execution: Malicious File",
+    "tactics": ["Execution"],
+    "description": "Adversaries rely on a user opening a malicious document, archive, LNK shortcut, or executable (e.g., Office app winword.exe/excel.exe spawning cmd.exe or powershell.exe).",
+    "detection": "Monitor Microsoft Office applications (winword.exe, excel.exe, outlook.exe) spawning scripting interpreters or living-off-the-land binaries.",
+    "mitigation": "Isolate the endpoint, quarantine the lure document, check email gateway logs for other recipients, and block macro execution.",
+    "keywords": ["winword.exe", "excel.exe", "outlook.exe", "macro", "lnk", "phishing", "user execution"]
+  },
+  {
+    "technique_id": "T1558.003",
+    "name": "Steal or Forge Kerberos Tickets: Kerberoasting",
+    "tactics": ["Credential Access"],
+    "description": "Adversaries request Kerberos TGS tickets (Event ID 4769 with RC4 encryption 0x17) for service accounts with SPNs to crack passwords offline.",
+    "detection": "Monitor Windows Event ID 4769 with TicketEncryptionType 0x17 or tools like Rubeus.exe / Invoke-Kerberoast.",
+    "mitigation": "Rotate affected service account passwords to strong 25+ char keys or migrate to gMSA, and enforce AES Kerberos encryption.",
+    "keywords": ["kerberoast", "rubeus", "4769", "0x17", "spn", "kerberos", "tgs"]
+  },
+  {
+    "technique_id": "T1098",
+    "name": "Account Manipulation",
+    "tactics": ["Persistence", "Privilege Escalation"],
+    "description": "Adversaries manipulate accounts or group memberships (such as adding accounts to Domain Admins or modifying ACLs) to maintain or elevate access.",
+    "detection": "Monitor Event ID 4728/4732/4756 and net group / net localgroup /add commands.",
+    "mitigation": "Revert unauthorized group changes, audit all actions by the modified account, and review Domain Admin change logs.",
+    "keywords": ["4728", "4732", "4756", "group membership", "account manipulation", "administrators /add"]
+  },
+  {
+    "technique_id": "T1564.001",
+    "name": "Hide Artifacts: Hidden Files and Directories",
+    "tactics": ["Defense Evasion"],
+    "description": "Adversaries set hidden or system file attributes (`attrib +h +s`) to conceal malicious binaries or scripts on disk.",
+    "detection": "Monitor attrib.exe setting +h or +s attributes on files in Temp, Public, or ProgramData.",
+    "mitigation": "Inspect hidden files, remove malicious artifacts, and check execution triggers.",
+    "keywords": ["attrib", "attrib.exe", "+h", "+s", "hidden file"]
+  },
+  {
+    "technique_id": "T1041",
+    "name": "Exfiltration Over C2 Channel",
+    "tactics": ["Exfiltration"],
+    "description": "Adversaries steal data by exfiltrating it over their existing command and control channel using encoded HTTP POST requests or custom sockets.",
+    "detection": "Monitor unusual large outbound uploads from non-browser processes or script interpreters.",
+    "mitigation": "Isolate the host, capture network flows to assess data exposure, and block the destination endpoint.",
+    "keywords": ["exfiltration", "upload", "post", "c2", "outbound", "data transfer"]
+  }
+]

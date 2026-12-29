@@ -1,0 +1,332 @@
+[
+  {
+    "technique_id": "T1003.006",
+    "name": "OS Credential Dumping: DCSync",
+    "tactics": ["Credential Access"],
+    "platforms": ["Windows"],
+    "description": "Adversaries abuse Active Directory replication rights (DS-Replication-Get-Changes-All) to pull password hashes from a Domain Controller.",
+    "detection": "Monitor Security EventID 4662 for GUIDs 1131f6aa-9c07-11d1-f79f-00c04fc2dcd2 and 1131f6ad-9c07-11d1-f79f-00c04fc2dcd2 from non-DC accounts.",
+    "mitigation": "Restrict Replicating Directory Changes permissions strictly to Domain Controllers and rotate KRBTGT twice if compromised.",
+    "keywords": ["dcsync", "4662", "1131f6aa-9c07-11d1-f79f-00c04fc2dcd2", "1131f6ad-9c07-11d1-f79f-00c04fc2dcd2", "ds-replication-get-changes"]
+  },
+  {
+    "technique_id": "T1003.003",
+    "name": "OS Credential Dumping: NTDS",
+    "tactics": ["Credential Access"],
+    "platforms": ["Windows"],
+    "description": "Adversaries extract the Active Directory NTDS.dit database using ntdsutil IFM or Volume Shadow Copies to obtain domain hashes.",
+    "detection": "Monitor ntdsutil.exe with 'ac i ntds', 'ifm', 'create full', or direct reads of ntds.dit.",
+    "mitigation": "Isolate the Domain Controller, block unauthorized ntdsutil usage, and execute full domain credential reset.",
+    "keywords": ["ntdsutil", "ntds.dit", "ifm", "create full", "ac i ntds"]
+  },
+  {
+    "technique_id": "T1558.003",
+    "name": "Steal or Forge Kerberos Tickets: Kerberoasting",
+    "tactics": ["Credential Access"],
+    "platforms": ["Windows"],
+    "description": "Adversaries request Kerberos TGS service tickets with weak RC4 encryption (0x17) for offline cracking.",
+    "detection": "Monitor Security EventID 4769 for Ticket Encryption Type 0x17 against SPN service accounts.",
+    "mitigation": "Enforce AES-256 Kerberos encryption, migrate service accounts to gMSA, and rotate exposed SPN passwords.",
+    "keywords": ["kerberoasting", "4769", "0x17", "rc4", "tgs", "rubeus", "spn", "mssqlsvc"]
+  },
+  {
+    "technique_id": "T1505.003",
+    "name": "Server Software Component: Web Shell",
+    "tactics": ["Persistence"],
+    "platforms": ["Windows", "Linux"],
+    "description": "Adversaries plant web shells inside IIS (w3wp.exe), Apache, or Nginx to execute OS commands via HTTP.",
+    "detection": "Alert when web worker processes (w3wp.exe, apache2, nginx, php-fpm) spawn cmd.exe, powershell.exe, or /bin/sh.",
+    "mitigation": "Isolate the web server, remove unauthorized scripts from inetpub/wwwroot, and patch the exploited web vulnerability.",
+    "keywords": ["w3wp.exe", "webshell", "iis", "inetpub", "w3wp", "apache2", "www-data"]
+  },
+  {
+    "technique_id": "T1110.001",
+    "name": "Brute Force: Password Guessing",
+    "tactics": ["Credential Access"],
+    "platforms": ["Windows", "Linux"],
+    "description": "Adversaries repeatedly guess passwords over RDP (EventID 4625), SMB, or SSH (sshd Failed password).",
+    "detection": "Monitor Windows Security EventID 4625 (Logon Type 10/3) and Linux sshd Failed password / Invalid user bursts.",
+    "mitigation": "Block attacking source IP, enforce MFA and SSH key-only authentication, and enable account lockout / fail2ban.",
+    "keywords": ["4625", "logon type: 10", "0xc000006d", "failed password", "invalid user", "sshd", "brute force", "rdp"]
+  },
+  {
+    "technique_id": "T1021.006",
+    "name": "Remote Services: Windows Remote Management",
+    "tactics": ["Lateral Movement"],
+    "platforms": ["Windows"],
+    "description": "Adversaries use WinRM (wsmprovhost.exe, winrs, Invoke-Command) to execute commands across Windows Servers.",
+    "detection": "Monitor wsmprovhost.exe spawning shells and WinRM Operational EventIDs 6 and 91.",
+    "mitigation": "Restrict WinRM access via firewall rules to jump hosts, disable unencrypted WinRM, and review session tokens.",
+    "keywords": ["winrm", "wsmprovhost.exe", "winrs", "invoke-command", "enter-pssession"]
+  },
+  {
+    "technique_id": "T1098",
+    "name": "Account Manipulation",
+    "tactics": ["Persistence", "Privilege Escalation"],
+    "platforms": ["Windows", "Linux"],
+    "description": "Adversaries add accounts to privileged Domain Admins, Enterprise Admins, or local Administrators groups.",
+    "detection": "Monitor Security EventIDs 4728, 4732, and 4756 for privileged group changes.",
+    "mitigation": "Revert unauthorized group membership changes immediately and audit the initiating administrator account.",
+    "keywords": ["4728", "4732", "4756", "domain admins", "enterprise admins", "privileged group", "badsuccessor", "dmsa", "msds-managedaccountprecededbylink", "msds-delegatedmanagedserviceaccount", "5136"]
+  },
+  {
+    "technique_id": "T1098.004",
+    "name": "Account Manipulation: SSH Authorized Keys",
+    "tactics": ["Persistence", "Privilege Escalation"],
+    "platforms": ["Linux"],
+    "description": "Adversaries append attacker SSH public keys to ~/.ssh/authorized_keys for persistent remote access.",
+    "detection": "Audit writes to authorized_keys files via Linux auditd.",
+    "mitigation": "Remove unauthorized SSH keys from authorized_keys, rotate host/user credentials, and enforce centralized SSH CA.",
+    "keywords": ["authorized_keys", "ssh-rsa", ".ssh", "linux/auditd", "ssh persistence"]
+  },
+  {
+    "technique_id": "T1059.004",
+    "name": "Command and Scripting Interpreter: Unix Shell",
+    "tactics": ["Execution"],
+    "platforms": ["Linux"],
+    "description": "Adversaries abuse bash/sh to execute interactive reverse shells (/dev/tcp, nc -e, mkfifo) on Linux servers.",
+    "detection": "Monitor auditd EXECVE for bash -i, /dev/tcp/, nc -e, socat exec, and python reverse shell sockets.",
+    "mitigation": "Terminate the malicious shell session, block outbound C2 IP/port at firewall, and inspect parent web/app process.",
+    "keywords": ["/dev/tcp/", "bash -i", "reverse shell", "nc -e", "mkfifo", "unix shell", "linux/auditd"]
+  },
+  {
+    "technique_id": "T1003.008",
+    "name": "OS Credential Dumping: /etc/passwd and /etc/shadow",
+    "tactics": ["Credential Access"],
+    "platforms": ["Linux"],
+    "description": "Adversaries read /etc/shadow or /etc/gshadow on Linux servers to extract salted password hashes for cracking.",
+    "detection": "Monitor auditd access to /etc/shadow by non-authentication utilities (cat, grep, cp, python).",
+    "mitigation": "Rotate all local Linux passwords, restrict root/sudo access, and audit how privilege escalation occurred.",
+    "keywords": ["/etc/shadow", "/etc/gshadow", "unshadow", "mimipenguin", "cat /etc/shadow"]
+  },
+  {
+    "technique_id": "T1548.001",
+    "name": "Abuse Elevation Control Mechanism: Setuid and Setgid",
+    "tactics": ["Privilege Escalation", "Defense Evasion"],
+    "platforms": ["Linux"],
+    "description": "Adversaries set SUID/SGID bits (chmod u+s / 4755) or abuse sudoers NOPASSWD to escalate to root.",
+    "detection": "Monitor chmod u+s / 4755 and edits to /etc/sudoers via Linux auditd.",
+    "mitigation": "Remove unauthorized SUID bits immediately, restore /etc/sudoers from known-good baseline, and audit root shells.",
+    "keywords": ["chmod u+s", "chmod 4755", "suid", "setuid", "/etc/sudoers", "nopasswd"]
+  },
+  {
+    "technique_id": "T1053.003",
+    "name": "Scheduled Task/Job: Cron",
+    "tactics": ["Execution", "Persistence", "Privilege Escalation"],
+    "platforms": ["Linux"],
+    "description": "Adversaries create malicious entries in crontab or /etc/cron* for recurring persistence on Linux servers.",
+    "detection": "Monitor crontab modifications and file writes under /etc/cron* and /var/spool/cron.",
+    "mitigation": "Inspect and purge unauthorized cron entries across all user crontabs and /etc/cron* directories.",
+    "keywords": ["crontab", "/etc/cron", "/var/spool/cron", "cron job", "linux cron"]
+  },
+  {
+    "technique_id": "T1543.002",
+    "name": "Create or Modify System Process: Systemd Service",
+    "tactics": ["Persistence", "Privilege Escalation"],
+    "platforms": ["Linux"],
+    "description": "Adversaries create or enable malicious systemd unit files under /etc/systemd/system/ for root persistence.",
+    "detection": "Monitor writes to /etc/systemd/system/ and systemctl enable commands via auditd.",
+    "mitigation": "Stop and disable the rogue systemd service, delete its unit file and binary, and run systemctl daemon-reload.",
+    "keywords": ["systemd", "/etc/systemd/system/", "systemctl enable", ".service", "linux service"]
+  },
+  {
+    "technique_id": "T1070.002",
+    "name": "Indicator Removal: Clear Linux or Mac System Logs",
+    "tactics": ["Defense Evasion"],
+    "platforms": ["Linux"],
+    "description": "Adversaries delete /var/log files, run auditctl -D, or clear shell history (history -c) to hide intrusion traces.",
+    "detection": "Alert on auditctl -D, rm/truncate/shred on /var/log, and history -c / unset HISTFILE.",
+    "mitigation": "Forward Linux auditd/syslog to an immutable remote SIEM server and investigate prior events before log wipe.",
+    "keywords": ["auditctl -d", "/var/log", "history -c", "unset histfile", "shred", "clear linux"]
+  },
+  {
+    "technique_id": "T1547.006",
+    "name": "Boot or Logon Autostart Execution: Kernel Modules and Extensions",
+    "tactics": ["Persistence", "Privilege Escalation"],
+    "platforms": ["Linux"],
+    "description": "Adversaries load malicious Linux kernel modules (.ko rootkits) via insmod or modprobe.",
+    "detection": "Monitor insmod and modprobe invocations loading unsigned modules from /tmp or /dev/shm.",
+    "mitigation": "Isolate the compromised Linux host, enforce kernel module signing/Secure Boot, and rebuild from clean image.",
+    "keywords": ["insmod", "modprobe", ".ko", "kernel module", "rootkit"]
+  },
+  {
+    "technique_id": "T1611",
+    "name": "Escape to Host",
+    "tactics": ["Privilege Escalation"],
+    "platforms": ["Linux", "Containers"],
+    "description": "Adversaries break out of Docker/Kubernetes containers onto the host via nsenter, docker.sock, or privileged mounts.",
+    "detection": "Monitor nsenter --target 1, /var/run/docker.sock abuse, cgroup release_agent, and host disk mounts.",
+    "mitigation": "Terminate the compromised container, forbid privileged pods and docker.sock mounts, and enforce seccomp/AppArmor.",
+    "keywords": ["nsenter", "docker.sock", "container escape", "release_agent", "--privileged", "k8s"]
+  },
+  {
+    "technique_id": "T1105",
+    "name": "Ingress Tool Transfer",
+    "tactics": ["Command And Control"],
+    "platforms": ["Windows", "Linux"],
+    "description": "Adversaries download tools or remote scripts onto compromised Windows or Linux servers using curl, wget, certutil, or bitsadmin.",
+    "detection": "Monitor curl/wget piped to shell and certutil/bitsadmin downloads.",
+    "mitigation": "Block outbound downloads to untrusted hosts and inspect dropped scripts in /tmp or Temp.",
+    "keywords": ["curl", "wget", "dropper", "pipe", "remote payload", "ingress tool transfer", "finger.exe", "clickfix"]
+  },
+  {
+    "technique_id": "T1136.001",
+    "name": "Create Account: Local Account",
+    "tactics": ["Persistence"],
+    "platforms": ["Windows", "Linux"],
+    "description": "Adversaries create local backdoor accounts on Windows (net user /add) or Linux (useradd, adduser, usermod -aG sudo).",
+    "detection": "Audit useradd, adduser, usermod, and Windows EventID 4720 account creations.",
+    "mitigation": "Delete unauthorized local accounts immediately and audit /etc/passwd, /etc/group, and sudoers.",
+    "keywords": ["useradd", "adduser", "usermod", "backdoor user", "local account", "/usr/sbin/useradd"]
+  },
+  {
+    "technique_id": "T1202",
+    "name": "Indirect Command Execution",
+    "tactics": ["Defense Evasion"],
+    "platforms": ["Windows"],
+    "description": "Adversaries abuse trusted Windows utilities like forfiles.exe, pcalua.exe, or odbcconf.exe to proxy command execution.",
+    "detection": "Monitor forfiles /c, pcalua -a, and odbcconf regsvr spawning cmd or PowerShell.",
+    "mitigation": "Restrict execution of unnecessary LOLBins using AppLocker/WDAC and audit child processes.",
+    "keywords": ["forfiles", "forfiles.exe", "pcalua", "pcalua.exe", "odbcconf", "indirect command execution"]
+  },
+  {
+    "technique_id": "T1574.006",
+    "name": "Hijack Execution Flow: Dynamic Linker Hijacking",
+    "tactics": ["Persistence", "Privilege Escalation", "Defense Evasion"],
+    "platforms": ["Linux"],
+    "description": "Adversaries set LD_PRELOAD or modify /etc/ld.so.preload to inject malicious shared libraries (.so) into Linux binaries.",
+    "detection": "Audit LD_PRELOAD environment variables and writes to /etc/ld.so.preload via auditd.",
+    "mitigation": "Remove unauthorized /etc/ld.so.preload entries, purge malicious .so files in /tmp or /dev/shm, and audit binaries.",
+    "keywords": ["ld_preload", "ld.so.preload", "ld_library_path", "dynamic linker", ".so", "shared library hijack"]
+  },
+  {
+    "technique_id": "T1090.001",
+    "name": "Proxy: Internal Proxy",
+    "tactics": ["Command And Control"],
+    "platforms": ["Windows", "Linux"],
+    "description": "Adversaries use netsh interface portproxy or internal relays to tunnel C2/RDP traffic across network boundaries.",
+    "detection": "Monitor netsh interface portproxy add commands and Registry PortProxy keys.",
+    "mitigation": "Delete unauthorized portproxy rules via netsh interface portproxy reset and block pivot hosts.",
+    "keywords": ["netsh", "portproxy", "v4tov4", "listenport", "connectport", "volt typhoon"]
+  },
+  {
+    "technique_id": "T1649",
+    "name": "Steal or Forge Authentication Certificates",
+    "tactics": ["Credential Access"],
+    "platforms": ["Windows"],
+    "description": "Adversaries abuse Active Directory Certificate Services (ADCS ESC1/ESC8) via certreq or Certipy to forge domain admin certificates.",
+    "detection": "Monitor certreq -submit -attrib CertificateTemplate and Certipy activity.",
+    "mitigation": "Audit ADCS templates for ESC1 misconfigurations, revoke forged certificates, and restrict enrollment rights.",
+    "keywords": ["adcs", "esc1", "certreq", "certificatetemplate", "subca", "certipy"]
+  },
+  {
+    "technique_id": "T1572",
+    "name": "Protocol Tunneling",
+    "tactics": ["Command And Control"],
+    "platforms": ["Windows", "Linux"],
+    "description": "Adversaries establish encrypted reverse tunnels or SOCKS proxies using SSH (-R/-D), chisel, or ngrok.",
+    "detection": "Monitor ssh -N -R / -D commands and unauthorized outbound tunneling tools.",
+    "mitigation": "Disable AllowTcpForwarding in sshd_config, terminate rogue SSH sessions, and restrict outbound egress.",
+    "keywords": ["ssh -r", "ssh -d", "reverse tunnel", "socks proxy", "chisel", "ngrok", "protocol tunneling", "cloudflared", "trycloudflare", "devtunnel"]
+  },
+  {
+    "technique_id": "T1552.005",
+    "name": "Unsecured Credentials: Cloud Instance Metadata API",
+    "tactics": ["Credential Access"],
+    "platforms": ["Linux", "Windows"],
+    "description": "Adversaries query 169.254.169.254 or cloud metadata APIs to steal temporary IAM role credentials.",
+    "detection": "Monitor unexpected processes querying 169.254.169.254, 169.254.170.2, or metadata.google.internal.",
+    "mitigation": "Enforce IMDSv2 hop limits, apply least-privilege IAM roles, and rotate exposed session tokens immediately.",
+    "keywords": ["169.254.169.254", "imds", "meta-data", "security-credentials", "metadata.google.internal", "iam"]
+  },
+  {
+    "technique_id": "T1003.007",
+    "name": "OS Credential Dumping: Proc Filesystem",
+    "tactics": ["Credential Access"],
+    "platforms": ["Linux"],
+    "description": "Adversaries read /proc/<pid>/mem or attach gdb/gcore to extract credentials from running Linux processes.",
+    "detection": "Monitor /proc/<pid>/mem reads and unexpected ptrace/gdb/gcore execution via auditd.",
+    "mitigation": "Set kernel.yama.ptrace_scope=2 or 3, isolate compromised processes, and rotate exposed secrets.",
+    "keywords": ["/proc/", "/mem", "gcore", "gdb", "ptrace", "proc filesystem"]
+  },
+  {
+    "technique_id": "T1564.003",
+    "name": "Hide Artifacts: Hidden Window",
+    "tactics": ["Defense Evasion"],
+    "platforms": ["Windows"],
+    "description": "Adversaries execute scripts or binaries inside hidden console windows (e.g. conhost.exe --headless or PowerShell -WindowStyle Hidden) as seen in ClickFix/FileFix campaigns.",
+    "detection": "Monitor conhost.exe --headless and hidden shell window invocations spawned by explorer.exe or user scripts.",
+    "mitigation": "Block untrusted child processes from Run dialog / conhost --headless and inspect staging URLs.",
+    "keywords": ["conhost", "--headless", "clickfix", "filefix", "hidden window", "windowstyle hidden"]
+  },
+  {
+    "technique_id": "T1219",
+    "name": "Remote Access Software",
+    "tactics": ["Command And Control"],
+    "platforms": ["Windows", "Linux"],
+    "description": "Adversaries silently install or abuse legitimate RMM tools (AnyDesk, ScreenConnect, MeshAgent, RustDesk) for persistent interactive C2.",
+    "detection": "Monitor silent install flags (--install --silent, --set-password) and RMM binaries running from Public/ProgramData/Temp.",
+    "mitigation": "Uninstall unauthorized RMM binaries, block non-approved RMM domains at the firewall, and audit host persistence.",
+    "keywords": ["anydesk", "screenconnect", "meshagent", "rustdesk", "rmm", "--silent", "--install"]
+  },
+  {
+    "technique_id": "T1620",
+    "name": "Reflective Code Loading",
+    "tactics": ["Defense Evasion"],
+    "platforms": ["Linux", "Windows"],
+    "description": "Adversaries load and execute ELF binaries or assemblies directly from memory using memfd_create and /proc/self/fd/ without touching disk.",
+    "detection": "Monitor auditd/eBPF for memfd_create paired with execve on /proc/self/fd/ descriptors.",
+    "mitigation": "Terminate the in-memory process, capture process memory dump before killing if needed, and patch the entry point.",
+    "keywords": ["memfd_create", "/proc/self/fd/", "fileless", "memfd", "fexecve", "reflective code loading"]
+  },
+  {
+    "technique_id": "T1014",
+    "name": "Rootkit",
+    "tactics": ["Defense Evasion"],
+    "platforms": ["Linux", "Windows"],
+    "description": "Adversaries deploy kernel-level or offensive eBPF rootkits (e.g. BPFDoor, bpftool prog load) to conceal processes, files, and C2 sockets.",
+    "detection": "Monitor bpftool prog load/attach, tc filter bpf, and suspicious kernel hooks.",
+    "mitigation": "Restrict CAP_BPF/CAP_SYS_ADMIN, isolate the node immediately, and rebuild from a verified clean OS image.",
+    "keywords": ["bpftool", "ebpf", "bpfdoor", "kprobe", "rootkit", "tc filter", "prog load"]
+  },
+  {
+    "technique_id": "T1552.007",
+    "name": "Unsecured Credentials: Container API",
+    "tactics": ["Credential Access"],
+    "platforms": ["Linux", "Containers"],
+    "description": "Adversaries read Kubernetes ServiceAccount bearer tokens (/var/run/secrets/kubernetes.io/serviceaccount/token) to query cluster secrets.",
+    "detection": "Audit access to ServiceAccount token files and unauthorized Kubernetes API /api/v1/secrets requests.",
+    "mitigation": "Disable automountServiceAccountToken where unused, apply strict RBAC least privilege, and rotate exposed cluster secrets.",
+    "keywords": ["kubernetes", "serviceaccount", "token", "kubectl", "k8s", "secrets", "kubernetes.default.svc"]
+  },
+  {
+    "technique_id": "T1556.003",
+    "name": "Modify Authentication Process: Pluggable Authentication Modules",
+    "tactics": ["Credential Access", "Defense Evasion", "Persistence"],
+    "platforms": ["Linux"],
+    "description": "Adversaries tamper with /etc/pam.d/* or PAM modules (such as pam_permit.so) to bypass authentication or capture plaintext credentials.",
+    "detection": "Monitor writes to /etc/pam.d/ and /lib*/security/pam_*.so via auditd and File Integrity Monitoring.",
+    "mitigation": "Restore PAM configs and packages from verified repositories, rotate all SSH/user credentials, and inspect root sessions.",
+    "keywords": ["pam", "pam_permit.so", "/etc/pam.d/", "pam_unix.so", "pluggable authentication"]
+  },
+  {
+    "technique_id": "T1098.005",
+    "name": "Account Manipulation: Device Registration (Shadow Credentials)",
+    "tactics": ["Persistence", "Privilege Escalation"],
+    "platforms": ["Windows"],
+    "description": "Adversaries inject attacker-controlled key credentials into the msDS-KeyCredentialLink Active Directory attribute (Shadow Credentials) to authenticate as privileged accounts via PKINIT.",
+    "detection": "Monitor Security EventID 5136 for additions to msDS-KeyCredentialLink on high-value accounts.",
+    "mitigation": "Clear unauthorized msDS-KeyCredentialLink entries, revoke Kerberos TGTs, and restrict WriteProperty permissions on privileged AD objects.",
+    "keywords": ["msds-keycredentiallink", "shadow credentials", "5136", "whisker", "pywhisker", "pkinit", "keyusage=ngc"]
+  },
+  {
+    "technique_id": "T1546",
+    "name": "Event Triggered Execution",
+    "tactics": ["Privilege Escalation", "Persistence"],
+    "platforms": ["Linux", "Windows"],
+    "description": "Adversaries establish root/system persistence by registering event-triggered hooks such as Linux udev rules (/etc/udev/rules.d/ RUN+=) or WMI subscriptions.",
+    "detection": "Monitor writes to /etc/udev/rules.d/, udevadm control --reload-rules, and WMI root/subscription bindings.",
+    "mitigation": "Remove unauthorized udev rule files, reload udev rules, and audit the executed binary.",
+    "keywords": ["udev", "/etc/udev/rules.d/", "udevadm", "run+=", "event triggered execution", "root/subscription"]
+  }
+]

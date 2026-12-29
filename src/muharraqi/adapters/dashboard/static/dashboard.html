@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>J.A.R.V.I.S. OBSIDIAN CORE — Mark XLIX v5</title>
+<title>MUHARRAQI — Dashboard</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@300;400;500&display=swap" rel="stylesheet">
 <style>
@@ -348,7 +348,7 @@ try{
   <div class="logo">
     <div class="logo-dot standby" id="logoDot"></div>
     <div>
-      <div class="logo-name">J.A.R.V.I.S.</div>
+      <div class="logo-name">MUHARRAQI</div>
       <div class="logo-sub">Mark XLIX · Obsidian Core</div>
     </div>
   </div>
@@ -369,13 +369,14 @@ try{
 <div id="settingsPanel">
   <!-- JARVIS CONTROL (Arabic-first, real actions) -->
   <div class="s-section">
-    <div class="s-title">🎛️ لوحة جارفيس / JARVIS</div>
-    <div class="s-desc">كل شاشات جارفيس بضغطة — تفتح داخل التطبيق أو المتصفح.</div>
+    <div class="s-title">🎛️ MUHARRAQI</div>
+    <div class="s-desc">كل شاشات MUHARRAQI بضغطة — تفتح داخل التطبيق أو المتصفح.</div>
     <div class="s-navgrid">
       <div class="s-nav" data-go="/hub">🎛️ المركز</div>
       <div class="s-nav" data-go="/answer">📺 الجواب</div>
       <div class="s-nav" data-go="/live">🧠 التفكير</div>
       <div class="s-nav" data-go="/terminals">🖥️ الطرفيات</div>
+      <div class="s-nav" data-go="/phone">📱 الهاتف والتحكم بالصوت</div>
       <div class="s-nav" data-go="/radar">📡 الرادار</div>
       <div class="s-nav" data-go="/vault">🗄️ الخزنة</div>
       <div class="s-nav" data-go="/brain">🕸️ الدماغ</div>
@@ -390,7 +391,7 @@ try{
   <!-- SHAPE MORPH -->
   <div class="s-section">
     <div class="s-title">الشكل الأساسي / Core Shape</div>
-    <div class="s-desc">شكل كرة جارفيس المتوهّجة في الوسط.</div>
+    <div class="s-desc">شكل كرة MUHARRAQI المتوهّجة في الوسط.</div>
     <div class="s-shapes" id="shapeButtons">
       <div class="s-shape active" data-shape="sphere">Sphere</div>
       <div class="s-shape" data-shape="cube">Cube</div>
@@ -404,9 +405,9 @@ try{
   <!-- COLOR SCHEME -->
   <div class="s-section">
     <div class="s-title">نظام الألوان / Color Scheme</div>
-    <div class="s-desc">لون توهّج جارفيس وخلفيته.</div>
+    <div class="s-desc">لون توهّج MUHARRAQI وخلفيته.</div>
     <div class="s-schemes">
-      <div class="s-scheme active" data-scheme="jarvis" data-name="jarvis" style="background:linear-gradient(135deg,#6a7fdb,#4aefff)"></div>
+      <div class="s-scheme active" data-scheme="jarvis" data-name="muharraqi" style="background:linear-gradient(135deg,#6a7fdb,#4aefff)"></div>
       <div class="s-scheme" data-scheme="fire" data-name="fire" style="background:linear-gradient(135deg,#ff4500,#ffcc00)"></div>
       <div class="s-scheme" data-scheme="neon" data-name="neon" style="background:linear-gradient(135deg,#ff00ff,#00ffff)"></div>
       <div class="s-scheme" data-scheme="nature" data-name="nature" style="background:linear-gradient(135deg,#00ff00,#66ffcc)"></div>
@@ -489,7 +490,7 @@ try{
   <div class="state-divider"></div>
   <div class="state-detail" id="stateDetail" style="color:#4a90d9">استعداد</div>
   <div class="state-divider"></div>
-  <div class="pill-eq" id="pillEq" title="JARVIS voice level · مستوى صوت جارفس">
+  <div class="pill-eq" id="pillEq" title="MUHARRAQI voice level · مستوى صوت محرقي">
     <span></span><span></span><span></span><span></span><span></span>
   </div>
 </div>
@@ -551,8 +552,13 @@ try{
 <!-- ═══════════ CHAT PANEL ═══════════ -->
 <div id="chatPanel">
   <div class="chat-header"><div class="chat-title">Dialogue</div><div class="chat-status" id="chatStatus">Awaiting Input</div></div>
+  <div style="padding:9px 14px;border-bottom:1px solid #4aefff22;font:12px Tahoma,sans-serif;display:flex;gap:10px;align-items:center;flex-wrap:wrap" dir="rtl">
+    <a href="/phone" style="color:#79e2d0;text-decoration:none">📱 التحكم بالهاتف</a>
+    <span id="main-phone-status" style="color:#abc2ca">جارٍ قراءة الحالة</span>
+    <button id="main-phone-stop" disabled style="cursor:pointer;background:#402c34;color:#ffd9dc;border:1px solid #83515d;border-radius:5px;padding:4px 9px">إيقاف مهمة الهاتف</button>
+  </div>
   <div id="chatMessages">
-    <div class="msg jarvis"><div class="sender">JARVIS</div>Good evening, sir. All systems operational. Obsidian Core online.<div class="timestamp" id="initTime"></div></div>
+    <div class="msg jarvis"><div class="sender">MUHARRAQI</div>Welcome to Muharraqi.<div class="timestamp" id="initTime"></div></div>
   </div>
   <div class="chat-input-area">
     <input type="text" id="chatInput" placeholder="Type a command..." autocomplete="off">
@@ -1348,7 +1354,7 @@ const I18N={
     display:'Display',showHud:'Show HUD panels',showThink:'Show thinking panel',showChat:'Show chat panel',showCenterChat:'Show center chat',
     animation:'Animation',dotCount:'Dot Size',voiceRate:'Voice Rate',voicePitch:'Voice Pitch',bgIntensity:'BG Intensity',
     language:'Language',uiLang:'UI Language',resetDefaults:'Reset Defaults',
-    chatTitle:'JARVIS LINK',thinkTitle:'System Reasoning',thinkIdle:'Idle',
+    chatTitle:'MUHARRAQI LINK',thinkTitle:'System Reasoning',thinkIdle:'Idle',
     stateStandby:'STANDBY',stateListening:'LISTENING',stateProcessing:'PROCESSING',stateSpeaking:'SPEAKING',
     stateSleeping:'SLEEPING',stateIntrospect:'SELF-THINK',
     detailStandby:'Neural Core Online',detailListening:'Audio Stream Active',detailProcessing:'Neural Processing',detailSpeaking:'Voice Synthesis Active',
@@ -1364,7 +1370,7 @@ const I18N={
     display:'العرض',showHud:'إظهار لوحات HUD',showThink:'إظهار لوحة التفكير',showChat:'إظهار لوحة المحادثة',showCenterChat:'إظهار شريط الأوامر',
     animation:'الحركة',dotCount:'حجم النقاط',voiceRate:'سرعة الصوت',voicePitch:'نبرة الصوت',bgIntensity:'شدة الخلفية',
     language:'اللغة',uiLang:'لغة الواجهة',resetDefaults:'إعادة الافتراضي',
-    chatTitle:'رابط جارفس',thinkTitle:'تفكير النظام',thinkIdle:'خامل',
+    chatTitle:'MUHARRAQI',thinkTitle:'تفكير النظام',thinkIdle:'خامل',
     stateStandby:'استعداد',stateListening:'استماع',stateProcessing:'معالجة',stateSpeaking:'تحدث',
     stateSleeping:'نوم',stateIntrospect:'تفكير ذاتي',
     detailStandby:'النواة العصبية متصلة',detailListening:'تدفق صوتي نشط',detailProcessing:'معالجة عصبية',detailSpeaking:'تركيب صوتي نشط',
@@ -1436,7 +1442,7 @@ window.toggleRecording=function(){
     mediaRecorder.onstop=()=>{
       const blob=new Blob(audioChunks,{type:'audio/webm'});
       const a=document.createElement('a');a.href=URL.createObjectURL(blob);
-      a.download=`jarvis_rec_${Date.now()}.webm`;a.click();
+      a.download=`muharraqi_rec_${Date.now()}.webm`;a.click();
     };
     mediaRecorder.start();isRecording=true;
     document.getElementById('sRecordBtn').textContent='Stop & Save';
@@ -1548,7 +1554,7 @@ function processCommand(text){
   if(/^(hello|hi|hey|good\s)/i.test(l)){r='Good evening, sir. All systems are operational. How may I assist you?';setTimeout(()=>addThought('Intent matched: GREETING — social protocol engaged','decision'),250);}
   else if(/status|report|systems/i.test(l)){r='All systems nominal. Neural core at full capacity. Voice link stable.';setTimeout(()=>addThought('Intent matched: STATUS_QUERY — pulling subsystem diagnostics','decision'),250);}
   else if(/time|clock/i.test(l)){r='The current time is '+new Date().toLocaleTimeString()+'.';setTimeout(()=>addThought('Intent matched: TIME_QUERY — reading system clock','decision'),250);}
-  else if(/who are you|your name|identify/i.test(l)){r='I am J.A.R.V.I.S., Mark 49. At your service, sir.';setTimeout(()=>addThought('Intent matched: IDENTITY_QUERY — returning designation','decision'),250);}
+  else if(/who are you|your name|identify/i.test(l)){r='I am Muharraqi. How can I help?';setTimeout(()=>addThought('Intent matched: IDENTITY_QUERY — returning designation','decision'),250);}
   else if(/shape|morph|transform/i.test(l)){
     const next=(currentShapeIdx+1)%SHAPES.length;morphToShape(next);
     r='Morphing core to '+SHAPES[next].name+' configuration.';
@@ -1612,7 +1618,7 @@ function addMessage(who,text,isInterim){
   if(isInterim){if(!interimEl){interimEl=document.createElement('div');interimEl.className='msg user';interimEl.innerHTML='<div class="sender">YOU</div><span class="interim-text"></span>';c.appendChild(interimEl);}interimEl.querySelector('.interim-text').textContent=text;c.scrollTop=c.scrollHeight;return;}
   if(interimEl){interimEl.remove();interimEl=null;}
   const div=document.createElement('div');div.className='msg '+who;
-  div.innerHTML=`<div class="sender">${who==='user'?'YOU':'JARVIS'}</div>${text}<div class="timestamp">${new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}</div>`;
+  div.innerHTML=`<div class="sender">${who==='user'?'YOU':'MUHARRAQI'}</div>${text}<div class="timestamp">${new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}</div>`;
   c.appendChild(div);c.scrollTop=c.scrollHeight;while(c.children.length>50)c.removeChild(c.firstChild);
 }
 
@@ -1915,7 +1921,7 @@ updateClock();animate();
   function say(t){ /* frontend voice disabled — Gemini voice only */ }
   function chatMsg(who,text){ const c=document.getElementById('chatMessages'); if(!c)return;
     const d=document.createElement('div'); d.className='msg '+who;
-    d.innerHTML='<div class="sender">'+(who==='user'?'YOU':'JARVIS')+'</div>'+
+    d.innerHTML='<div class="sender">'+(who==='user'?'YOU':'MUHARRAQI')+'</div>'+
       '<span class="body">'+esc(text)+'</span>'+
       '<div class="timestamp">'+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})+'</div>';
     c.appendChild(d); c.scrollTop=c.scrollHeight; while(c.children.length>60)c.removeChild(c.firstChild); }
@@ -1925,7 +1931,7 @@ updateClock();animate();
   function chatLive(who,text){ const c=document.getElementById('chatMessages'); if(!c)return;
     let d=_liveTurn[who];
     if(!d||!d.isConnected){ d=document.createElement('div'); d.className='msg '+who+' live';
-      d.innerHTML='<div class="sender">'+(who==='user'?'YOU':'JARVIS')+'</div><span class="body"></span>';
+      d.innerHTML='<div class="sender">'+(who==='user'?'YOU':'MUHARRAQI')+'</div><span class="body"></span>';
       c.appendChild(d); _liveTurn[who]=d; }
     d.querySelector('.body').textContent=text; c.scrollTop=c.scrollHeight; }
   function chatCommit(who,text){ const d=_liveTurn[who];
@@ -1942,7 +1948,7 @@ updateClock();animate();
     try{ await fetch("/api/command",{method:"POST",
       headers:{"Authorization":"Bearer "+TOKEN,"Content-Type":"application/json"},
       body:JSON.stringify({text})}); }
-    catch(e){ chatMsg('jarvis','(offline — could not reach JARVIS core)'); }
+    catch(e){ chatMsg('jarvis','(offline — could not reach MUHARRAQI core)'); }
   }
   // Route real queries to JARVIS; keep the page's local visual commands (morph/colour/settings).
   // ORDER FIX: the page's own sendTextCommand is defined in the deferred
@@ -1958,7 +1964,7 @@ updateClock();animate();
       const text=input.value.trim(); if(!text) return;
       if(VISUAL.test(text)){ if(_origSend && _origSend!==window.sendTextCommand){ _origSend(); return; } }
       input.value=''; chatMsg('user',text); T('processing');
-      thinkMsg('Routing to JARVIS core: "'+text+'"','analysis'); jarvisSend(text);
+      thinkMsg('Routing to MUHARRAQI core: "'+text+'"','analysis'); jarvisSend(text);
     };
   }
   if(document.readyState==='complete') _installSend();
@@ -2017,8 +2023,8 @@ updateClock();animate();
       b.onclick=fn; dock.appendChild(b); return b;};
     const go=p=>()=>{ if(inApp) location.href=p; else window.open(p,'_blank'); };
     mk('🎛️ HUB',go('/hub'),'Command Hub — all chat, thinking, Claude, skills, failures in one organized screen');
-    mk('💬 ANSWER',go('/answer'),'Fullscreen JARVIS answer — the result of your ask, big');
-    mk('🧠 LIVE',go('/live'),'Live thinking + JARVIS⇄Claude self-heal');
+    mk('💬 ANSWER',go('/answer'),'Fullscreen MUHARRAQI answer — the result of your ask, big');
+    mk('🧠 LIVE',go('/live'),'Live thinking + MUHARRAQI⇄Claude self-heal');
     mk('2-BRAIN',go('/network?fs=1'),'Second brain — neural network of the real code');
     mk('MIND',go('/mind'),'Internal monologue');
     mk('VAULT',go('/vault'),'Capability vault');
@@ -2027,17 +2033,17 @@ updateClock();animate();
     mk('MESH',go('/mesh'),'Mesh face');
     mk('GRAPH',go('/graph'),'Knowledge graph');
     mk('REMOTE',go('/'),'Phone remote control + QR + files');
-    mk('📡 SHARE',()=>{window.open('/share','_blank');},'Share JARVIS to another device — QR + code 669033 · شارك الشاشة');
+    mk('📡 SHARE',()=>{window.open('/share','_blank');},'Share MUHARRAQI to another device — QR + code 669033 · شارك الشاشة');
     // TOGGLE: enter when windowed, exit when fullscreen. Label tracks the real
     // state via the fullscreenchange listener installed further down.
     mk('⛶',()=>{try{const de=document.documentElement;document.fullscreenElement?document.exitFullscreen():de.requestFullscreen();}catch(_){}},'Fullscreen on/off · ملء الشاشة').id='jvFsBtn';
     // 🛑 STOP = the native INTERRUPT [ESC]; 🔇 = the native F4 mute toggle.
     mk('🛑 STOP',async()=>{ try{ await fetch('/api/interrupt',{method:'POST',headers:{'Authorization':'Bearer '+TOKEN}});
-      thinkMsg('Interrupt sent — JARVIS stops talking and listens.','decision'); }catch(e){ thinkMsg('interrupt failed: '+e,'analysis'); } },'Stop JARVIS mid-speech (like ESC in the app)');
+      thinkMsg('Interrupt sent — MUHARRAQI stops talking and listens.','decision'); }catch(e){ thinkMsg('interrupt failed: '+e,'analysis'); } },'Stop MUHARRAQI mid-speech (like ESC in the app)');
     let _mutedUi=false;
     const muteBtn=mk('🔇 MUTE',async()=>{ try{ const r=await fetch('/api/mute',{method:'POST',headers:{'Authorization':'Bearer '+TOKEN}});
       if((await r.json().catch(()=>({}))).ok){ _mutedUi=!_mutedUi; muteBtn.style.color=_mutedUi?'#f87171':'#7dd3fc';
-        muteBtn.textContent=_mutedUi?'🔊 UNMUTE':'🔇 MUTE'; thinkMsg(_mutedUi?'Muted.':'Unmuted.','decision'); } }catch(_){} },'Mute/unmute JARVIS (like F4 in the app)');
+        muteBtn.textContent=_mutedUi?'🔊 UNMUTE':'🔇 MUTE'; thinkMsg(_mutedUi?'Muted.':'Unmuted.','decision'); } }catch(_){} },'Mute/unmute MUHARRAQI (like F4 in the app)');
     // ── File upload: 📎 button AND full-window drag-&-drop (the native drop
     // zone lives inside the page now — no feature lost).
     async function uploadFile(f){
@@ -2046,16 +2052,16 @@ updateClock();animate();
       try{ const fd=new FormData(); fd.append('file',f);
         const r=await fetch('/api/upload',{method:'POST',headers:{'Authorization':'Bearer '+TOKEN},body:fd});
         const j=await r.json().catch(()=>null);
-        chatMsg('jarvis', j&&j.ok ? ('📎 received '+j.name+' — saved to JARVIS Uploads.') : ('upload failed: '+((j&&j.error)||r.status)));
+        chatMsg('jarvis', j&&j.ok ? ('📎 received '+j.name+' — saved to MUHARRAQI Uploads.') : ('upload failed: '+((j&&j.error)||r.status)));
       }catch(e){ chatMsg('jarvis','upload failed: '+e); }
     }
     const fi=document.createElement('input'); fi.type='file'; fi.multiple=true; fi.style.display='none';
     fi.onchange=()=>{ Array.from(fi.files||[]).forEach(uploadFile); fi.value=''; };
     dock.appendChild(fi);
-    mk('📎',()=>fi.click(),'Send a file to JARVIS');
+    mk('📎',()=>fi.click(),'Send a file to MUHARRAQI');
     document.body.appendChild(dock);
     const dz=document.createElement('div');
-    dz.textContent='⬆ DROP FILE FOR JARVIS';
+    dz.textContent='⬆ DROP FILE FOR MUHARRAQI';
     dz.style.cssText='position:fixed;inset:0;z-index:99999;display:none;align-items:center;justify-content:center;font:700 22px/1 monospace;letter-spacing:.3em;color:#7dd3fc;background:rgba(2,10,20,.82);border:2px dashed rgba(125,211,252,.6);backdrop-filter:blur(4px);pointer-events:none';
     document.body.appendChild(dz);
     let _dragN=0;
@@ -2632,7 +2638,7 @@ updateClock();animate();
       +'background:rgba(2,10,20,.72);border:1px solid rgba(148,163,184,.3);border-radius:8px;'
       +'padding:5px 10px;backdrop-filter:blur(6px)';
     chip.textContent='FAILURES …';
-    chip.title='JARVIS real failures · أعطال جارفس الحقيقية';
+    chip.title='MUHARRAQI real failures · أعطال محرقي الحقيقية';
     const list=document.createElement('div');
     list.style.cssText='position:fixed;left:14px;bottom:76px;z-index:99997;display:none;'
       +'max-width:340px;max-height:220px;overflow:auto;'
@@ -2703,5 +2709,40 @@ updateClock();animate();
 })();
 </script>
 
+<script>
+// Main dashboard and Phone read the SAME worker; no second microphone/session.
+(function(){
+ const label=document.getElementById('main-phone-status');
+ const stop=document.getElementById('main-phone-stop');
+ const names={idle:'الهاتف جاهز لأمرك الصوتي',running:'ينفّذ على الهاتف',waiting_confirmation:'الهاتف ينتظر موافقتك',completed:'مهمة الهاتف مكتملة',blocked:'الهاتف يحتاج تدخلك',failed:'تعذر إكمال مهمة الهاتف',stopping:'جارٍ إيقاف الهاتف',stopped:'مهمة الهاتف متوقفة'};
+ let job='',sending=false,lastVoiceState='';
+ async function update(){
+  try{const response=await fetch('/phone-data',{cache:'no-store'});if(!response.ok)throw Error('offline');
+   const data=await response.json();job=data.id||'';
+   const verified=data.state==='completed'&&data.verified===true&&Boolean(data.verification?.evidence);
+   label.textContent=data.state==='completed'&&!verified?'نتيجة الهاتف غير مؤكدة':(names[data.state]||data.state);
+   if(data.voice&&data.voice.microphone_streaming)label.textContent+=' · الميكروفون يستمع';
+   const voice=data.voice;
+   if(voice){
+    const link=document.getElementById('voiceLinkDisplay');
+    if(link)link.textContent=!voice.enabled?'Disabled':voice.muted?'Muted':voice.microphone_streaming?'Listening':voice.connected?'Connected':'Connecting';
+    const chat=document.getElementById('chatStatus');
+    if(chat)chat.textContent=voice.muted?'Microphone muted':voice.state||'Voice offline';
+    if(voice.state&&voice.state!==lastVoiceState&&window.transitionState){
+     window.transitionState(voice.state);lastVoiceState=voice.state;
+    }
+   }
+   label.title=data.message||'';
+   stop.disabled=sending||!['running','waiting_confirmation','stopping'].includes(data.state);
+  }catch{label.textContent='تعذر قراءة حالة الهاتف';stop.disabled=true;}
+ }
+ stop.onclick=async()=>{if(sending)return;sending=true;stop.disabled=true;
+  try{const response=await fetch('/api/phone',{method:'POST',headers:{'Content-Type':'application/json','X-Muharraqi-Phone':'1'},body:JSON.stringify({action:'stop',job_id:job})});
+   if(!response.ok)throw Error('stop failed');
+  }catch{label.textContent='تعذر تأكيد الإيقاف';}finally{sending=false;await update();}
+ };
+ async function poll(){await update();setTimeout(poll,3000);}poll();
+})();
+</script>
 </body>
 </html>

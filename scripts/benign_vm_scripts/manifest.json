@@ -1,0 +1,392 @@
+[
+  {
+    "family_id": "ben_sys_01_vss_prune_backup",
+    "category": "sys_admin_maintenance",
+    "split": "dev",
+    "script_path": "scripts\\benign_vm_scripts\\sys_admin_maintenance\\ben_sys_01_vss_prune_backup.ps1",
+    "profiles": [
+      "p1_std_biz",
+      "p2_adm_biz",
+      "p3_svc_off"
+    ],
+    "expected_event_id": 1,
+    "image": "C:\\Windows\\System32\\vssadmin.exe"
+  },
+  {
+    "family_id": "ben_sys_02_evtlog_archive",
+    "category": "sys_admin_maintenance",
+    "split": "dev",
+    "script_path": "scripts\\benign_vm_scripts\\sys_admin_maintenance\\ben_sys_02_evtlog_archive.ps1",
+    "profiles": [
+      "p1_std_biz",
+      "p2_adm_biz",
+      "p3_svc_off"
+    ],
+    "expected_event_id": 1,
+    "image": "C:\\Windows\\System32\\wevtutil.exe"
+  },
+  {
+    "family_id": "ben_sys_03_msi_deploy_7zip",
+    "category": "sys_admin_maintenance",
+    "split": "test",
+    "script_path": "scripts\\benign_vm_scripts\\sys_admin_maintenance\\ben_sys_03_msi_deploy_7zip.ps1",
+    "profiles": [
+      "p1_std_biz",
+      "p2_adm_biz",
+      "p3_svc_off"
+    ],
+    "expected_event_id": 1,
+    "image": "C:\\Windows\\System32\\msiexec.exe"
+  },
+  {
+    "family_id": "ben_sys_04_wmic_shadow_rotate",
+    "category": "sys_admin_maintenance",
+    "split": "test",
+    "script_path": "scripts\\benign_vm_scripts\\sys_admin_maintenance\\ben_sys_04_wmic_shadow_rotate.ps1",
+    "profiles": [
+      "p1_std_biz",
+      "p2_adm_biz",
+      "p3_svc_off"
+    ],
+    "expected_event_id": 1,
+    "image": "C:\\Windows\\System32\\wbem\\WMIC.exe"
+  },
+  {
+    "family_id": "ben_sys_05_defender_reenable",
+    "category": "sys_admin_maintenance",
+    "split": "test",
+    "script_path": "scripts\\benign_vm_scripts\\sys_admin_maintenance\\ben_sys_05_defender_reenable.ps1",
+    "profiles": [
+      "p1_std_biz",
+      "p2_adm_biz",
+      "p3_svc_off"
+    ],
+    "expected_event_id": 1,
+    "image": "C:\\Windows\\System32\\sc.exe"
+  },
+  {
+    "family_id": "ben_sys_06_robocopy_mirror",
+    "category": "sys_admin_maintenance",
+    "split": "test",
+    "script_path": "scripts\\benign_vm_scripts\\sys_admin_maintenance\\ben_sys_06_robocopy_mirror.ps1",
+    "profiles": [
+      "p1_std_biz",
+      "p2_adm_biz",
+      "p3_svc_off"
+    ],
+    "expected_event_id": 1,
+    "image": "C:\\Windows\\System32\\robocopy.exe"
+  },
+  {
+    "family_id": "ben_auto_01_ps_encoded_inventory",
+    "category": "it_automation_scripting",
+    "split": "dev",
+    "script_path": "scripts\\benign_vm_scripts\\it_automation_scripting\\ben_auto_01_ps_encoded_inventory.ps1",
+    "profiles": [
+      "p1_std_biz",
+      "p2_adm_biz",
+      "p3_svc_off"
+    ],
+    "expected_event_id": 1,
+    "image": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe"
+  },
+  {
+    "family_id": "ben_auto_02_schtask_nightly_backup",
+    "category": "it_automation_scripting",
+    "split": "dev",
+    "script_path": "scripts\\benign_vm_scripts\\it_automation_scripting\\ben_auto_02_schtask_nightly_backup.ps1",
+    "profiles": [
+      "p1_std_biz",
+      "p2_adm_biz",
+      "p3_svc_off"
+    ],
+    "expected_event_id": 1,
+    "image": "C:\\Windows\\System32\\schtasks.exe"
+  },
+  {
+    "family_id": "ben_auto_03_ps_hidden_logon_script",
+    "category": "it_automation_scripting",
+    "split": "test",
+    "script_path": "scripts\\benign_vm_scripts\\it_automation_scripting\\ben_auto_03_ps_hidden_logon_script.ps1",
+    "profiles": [
+      "p1_std_biz",
+      "p2_adm_biz",
+      "p3_svc_off"
+    ],
+    "expected_event_id": 1,
+    "image": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe"
+  },
+  {
+    "family_id": "ben_auto_04_wmic_remote_agent_install",
+    "category": "it_automation_scripting",
+    "split": "test",
+    "script_path": "scripts\\benign_vm_scripts\\it_automation_scripting\\ben_auto_04_wmic_remote_agent_install.ps1",
+    "profiles": [
+      "p1_std_biz",
+      "p2_adm_biz",
+      "p3_svc_off"
+    ],
+    "expected_event_id": 1,
+    "image": "C:\\Windows\\System32\\wbem\\WMIC.exe"
+  },
+  {
+    "family_id": "ben_auto_05_ps_chocolatey_bootstrap",
+    "category": "it_automation_scripting",
+    "split": "test",
+    "script_path": "scripts\\benign_vm_scripts\\it_automation_scripting\\ben_auto_05_ps_chocolatey_bootstrap.ps1",
+    "profiles": [
+      "p1_std_biz",
+      "p2_adm_biz",
+      "p3_svc_off"
+    ],
+    "expected_event_id": 1,
+    "image": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe"
+  },
+  {
+    "family_id": "ben_auto_06_schtask_wsus_sync",
+    "category": "it_automation_scripting",
+    "split": "test",
+    "script_path": "scripts\\benign_vm_scripts\\it_automation_scripting\\ben_auto_06_schtask_wsus_sync.ps1",
+    "profiles": [
+      "p1_std_biz",
+      "p2_adm_biz",
+      "p3_svc_off"
+    ],
+    "expected_event_id": 1,
+    "image": "C:\\Windows\\System32\\schtasks.exe"
+  },
+  {
+    "family_id": "ben_acct_01_onboard_local_trainee",
+    "category": "account_identity_mgmt",
+    "split": "dev",
+    "script_path": "scripts\\benign_vm_scripts\\account_identity_mgmt\\ben_acct_01_onboard_local_trainee.ps1",
+    "profiles": [
+      "p1_std_biz",
+      "p2_adm_biz",
+      "p3_svc_off"
+    ],
+    "expected_event_id": 1,
+    "image": "C:\\Windows\\System32\\net.exe"
+  },
+  {
+    "family_id": "ben_acct_02_helpdesk_domain_admins_review",
+    "category": "account_identity_mgmt",
+    "split": "dev",
+    "script_path": "scripts\\benign_vm_scripts\\account_identity_mgmt\\ben_acct_02_helpdesk_domain_admins_review.ps1",
+    "profiles": [
+      "p1_std_biz",
+      "p2_adm_biz",
+      "p3_svc_off"
+    ],
+    "expected_event_id": 1,
+    "image": "C:\\Windows\\System32\\net.exe"
+  },
+  {
+    "family_id": "ben_acct_03_localgroup_desktop_support",
+    "category": "account_identity_mgmt",
+    "split": "test",
+    "script_path": "scripts\\benign_vm_scripts\\account_identity_mgmt\\ben_acct_03_localgroup_desktop_support.ps1",
+    "profiles": [
+      "p1_std_biz",
+      "p2_adm_biz",
+      "p3_svc_off"
+    ],
+    "expected_event_id": 1,
+    "image": "C:\\Windows\\System32\\net.exe"
+  },
+  {
+    "family_id": "ben_acct_04_user_lookup_domain",
+    "category": "account_identity_mgmt",
+    "split": "test",
+    "script_path": "scripts\\benign_vm_scripts\\account_identity_mgmt\\ben_acct_04_user_lookup_domain.ps1",
+    "profiles": [
+      "p1_std_biz",
+      "p2_adm_biz",
+      "p3_svc_off"
+    ],
+    "expected_event_id": 1,
+    "image": "C:\\Windows\\System32\\net.exe"
+  },
+  {
+    "family_id": "ben_acct_05_password_policy_domain",
+    "category": "account_identity_mgmt",
+    "split": "test",
+    "script_path": "scripts\\benign_vm_scripts\\account_identity_mgmt\\ben_acct_05_password_policy_domain.ps1",
+    "profiles": [
+      "p1_std_biz",
+      "p2_adm_biz",
+      "p3_svc_off"
+    ],
+    "expected_event_id": 1,
+    "image": "C:\\Windows\\System32\\net.exe"
+  },
+  {
+    "family_id": "ben_acct_06_whoami_groups",
+    "category": "account_identity_mgmt",
+    "split": "test",
+    "script_path": "scripts\\benign_vm_scripts\\account_identity_mgmt\\ben_acct_06_whoami_groups.ps1",
+    "profiles": [
+      "p1_std_biz",
+      "p2_adm_biz",
+      "p3_svc_off"
+    ],
+    "expected_event_id": 1,
+    "image": "C:\\Windows\\System32\\whoami.exe"
+  },
+  {
+    "family_id": "ben_diag_01_certutil_crl_refresh",
+    "category": "transfer_archive_diagnostics",
+    "split": "dev",
+    "script_path": "scripts\\benign_vm_scripts\\transfer_archive_diagnostics\\ben_diag_01_certutil_crl_refresh.ps1",
+    "profiles": [
+      "p1_std_biz",
+      "p2_adm_biz",
+      "p3_svc_off"
+    ],
+    "expected_event_id": 1,
+    "image": "C:\\Windows\\System32\\certutil.exe"
+  },
+  {
+    "family_id": "ben_diag_02_ipconfig_dns",
+    "category": "transfer_archive_diagnostics",
+    "split": "dev",
+    "script_path": "scripts\\benign_vm_scripts\\transfer_archive_diagnostics\\ben_diag_02_ipconfig_dns.ps1",
+    "profiles": [
+      "p1_std_biz",
+      "p2_adm_biz",
+      "p3_svc_off"
+    ],
+    "expected_event_id": 1,
+    "image": "C:\\Windows\\System32\\ipconfig.exe"
+  },
+  {
+    "family_id": "ben_diag_03_bitsadmin_driver_pkg",
+    "category": "transfer_archive_diagnostics",
+    "split": "test",
+    "script_path": "scripts\\benign_vm_scripts\\transfer_archive_diagnostics\\ben_diag_03_bitsadmin_driver_pkg.ps1",
+    "profiles": [
+      "p1_std_biz",
+      "p2_adm_biz",
+      "p3_svc_off"
+    ],
+    "expected_event_id": 1,
+    "image": "C:\\Windows\\System32\\bitsadmin.exe"
+  },
+  {
+    "family_id": "ben_diag_04_certutil_chain_verify",
+    "category": "transfer_archive_diagnostics",
+    "split": "test",
+    "script_path": "scripts\\benign_vm_scripts\\transfer_archive_diagnostics\\ben_diag_04_certutil_chain_verify.ps1",
+    "profiles": [
+      "p1_std_biz",
+      "p2_adm_biz",
+      "p3_svc_off"
+    ],
+    "expected_event_id": 1,
+    "image": "C:\\Windows\\System32\\certutil.exe"
+  },
+  {
+    "family_id": "ben_diag_05_admin_share_check",
+    "category": "transfer_archive_diagnostics",
+    "split": "test",
+    "script_path": "scripts\\benign_vm_scripts\\transfer_archive_diagnostics\\ben_diag_05_admin_share_check.ps1",
+    "profiles": [
+      "p1_std_biz",
+      "p2_adm_biz",
+      "p3_svc_off"
+    ],
+    "expected_event_id": 1,
+    "image": "C:\\Windows\\System32\\net.exe"
+  },
+  {
+    "family_id": "ben_diag_06_netstat",
+    "category": "transfer_archive_diagnostics",
+    "split": "test",
+    "script_path": "scripts\\benign_vm_scripts\\transfer_archive_diagnostics\\ben_diag_06_netstat.ps1",
+    "profiles": [
+      "p1_std_biz",
+      "p2_adm_biz",
+      "p3_svc_off"
+    ],
+    "expected_event_id": 1,
+    "image": "C:\\Windows\\System32\\NETSTAT.EXE"
+  },
+  {
+    "family_id": "ben_dev_01_teams_run_key",
+    "category": "user_developer_workflows",
+    "split": "dev",
+    "script_path": "scripts\\benign_vm_scripts\\user_developer_workflows\\ben_dev_01_teams_run_key.ps1",
+    "profiles": [
+      "p1_std_biz",
+      "p2_adm_biz",
+      "p3_svc_off"
+    ],
+    "expected_event_id": 1,
+    "image": "C:\\Windows\\System32\\reg.exe"
+  },
+  {
+    "family_id": "ben_dev_02_pip_install",
+    "category": "user_developer_workflows",
+    "split": "dev",
+    "script_path": "scripts\\benign_vm_scripts\\user_developer_workflows\\ben_dev_02_pip_install.ps1",
+    "profiles": [
+      "p1_std_biz",
+      "p2_adm_biz",
+      "p3_svc_off"
+    ],
+    "expected_event_id": 1,
+    "image": "C:\\Program Files\\Python312\\python.exe"
+  },
+  {
+    "family_id": "ben_dev_03_zoom_rundll32_appdata",
+    "category": "user_developer_workflows",
+    "split": "test",
+    "script_path": "scripts\\benign_vm_scripts\\user_developer_workflows\\ben_dev_03_zoom_rundll32_appdata.ps1",
+    "profiles": [
+      "p1_std_biz",
+      "p2_adm_biz",
+      "p3_svc_off"
+    ],
+    "expected_event_id": 1,
+    "image": "C:\\Windows\\System32\\rundll32.exe"
+  },
+  {
+    "family_id": "ben_dev_04_scoop_irm_iex",
+    "category": "user_developer_workflows",
+    "split": "test",
+    "script_path": "scripts\\benign_vm_scripts\\user_developer_workflows\\ben_dev_04_scoop_irm_iex.ps1",
+    "profiles": [
+      "p1_std_biz",
+      "p2_adm_biz",
+      "p3_svc_off"
+    ],
+    "expected_event_id": 1,
+    "image": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe"
+  },
+  {
+    "family_id": "ben_dev_05_mshta_intranet_timesheet",
+    "category": "user_developer_workflows",
+    "split": "test",
+    "script_path": "scripts\\benign_vm_scripts\\user_developer_workflows\\ben_dev_05_mshta_intranet_timesheet.ps1",
+    "profiles": [
+      "p1_std_biz",
+      "p2_adm_biz",
+      "p3_svc_off"
+    ],
+    "expected_event_id": 1,
+    "image": "C:\\Windows\\System32\\mshta.exe"
+  },
+  {
+    "family_id": "ben_dev_06_git_pull",
+    "category": "user_developer_workflows",
+    "split": "test",
+    "script_path": "scripts\\benign_vm_scripts\\user_developer_workflows\\ben_dev_06_git_pull.ps1",
+    "profiles": [
+      "p1_std_biz",
+      "p2_adm_biz",
+      "p3_svc_off"
+    ],
+    "expected_event_id": 1,
+    "image": "C:\\Program Files\\Git\\cmd\\git.exe"
+  }
+]

@@ -26,10 +26,13 @@ from muharraqi.core.errors import ConfigurationError
 __all__ = [
     "API_KEY_ENV_VARS",
     "AudioSettings",
+    "LocalSOCSettings",
     "ProactiveSettings",
+    "PushToTalkSettings",
     "RealtimeSettings",
     "ReconnectSettings",
     "Settings",
+    "StartupSettings",
     "load_settings",
 ]
 
@@ -61,12 +64,12 @@ class AudioSettings:
     # ~64 ms at 16 kHz: small enough to feel responsive, large enough that the
     # per-chunk overhead stays negligible.
     capture_block_frames: int = 1024
-    # Close the microphone while the assistant is talking. On by default
-    # because without it the assistant hears itself through the speakers, the
-    # service reads that as the user interrupting, and replies are cut off
-    # after a word or two. Turn it off only with headphones, where nothing
-    # leaks back, and where true barge-in is worth having.
-    suppress_microphone_while_speaking: bool = True
+    # Keep listening while the assistant talks so the user can interrupt it
+    # naturally, as in a human conversation. Speakers can leak the assistant's
+    # voice back into the microphone; headphones or acoustic echo cancellation
+    # give the best full-duplex experience. Set this to true to restore the
+    # protective microphone gate when echo is a problem.
+    suppress_microphone_while_speaking: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -80,12 +83,12 @@ class ProactiveSettings:
 
 @dataclass(frozen=True, slots=True)
 class PushToTalkSettings:
-    """Hold a key to talk; nothing is open otherwise."""
+    """Optional hold-a-key mode for users who do not want an open microphone."""
 
-    # When on, the microphone opens only while the hotkey is held, and a
-    # session exists only while there is something to say - it is opened on
-    # the first press and closed after idle_close_seconds of quiet.
-    enabled: bool = True
+    # The default is a continuous, hands-free conversation. When enabled, the
+    # microphone opens only while the hotkey is held and the session closes
+    # after idle_close_seconds of quiet.
+    enabled: bool = False
     # The key combination to hold, in the `keyboard` library's syntax.
     hotkey: str = "ctrl+alt"
     # Seconds of quiet (no key, no reply in flight) before the session closes.
@@ -115,6 +118,23 @@ class ReconnectSettings:
 
 
 @dataclass(frozen=True, slots=True)
+class LocalSOCSettings:
+    """Offline LocalSOC analyst assistant configuration (Ollama + Sigma + BM25 + Guard)."""
+
+    enabled: bool = True
+    ollama_url: str = "http://127.0.0.1:11434"
+    model: str = "qwen2.5:3b"
+    cpu_only: bool = True
+    guard_enabled: bool = True
+    top_k_candidates: int = 5
+    language: str = "ar"
+    chainsaw_path: str | None = None
+    chainsaw_mapping: str | None = None
+    sigma_rules_dir: str | None = None
+    mitre_path: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class Settings:
     """The whole configuration surface."""
 
@@ -125,6 +145,7 @@ class Settings:
     proactive: ProactiveSettings = ProactiveSettings()
     startup: StartupSettings = StartupSettings()
     push_to_talk: PushToTalkSettings = PushToTalkSettings()
+    localsoc: LocalSOCSettings = LocalSOCSettings()
     log_level: str = "INFO"
     paths: DataPaths | None = None
 
@@ -228,6 +249,7 @@ def load_settings(
         "proactive": ProactiveSettings,
         "startup": StartupSettings,
         "push_to_talk": PushToTalkSettings,
+        "localsoc": LocalSOCSettings,
     }
     top_level_keys = {"log_level"}
     unknown = sorted(set(file_data) - set(section_types) - top_level_keys)
@@ -264,6 +286,29 @@ def load_settings(
             raise ConfigurationError(f"api_key in {paths.secrets_file} must be a string")
         api_key = (candidate or "").strip() or None
 
+    localsoc_cfg: LocalSOCSettings = sections["localsoc"]
+    env_model = env.get("LOCALSOC_MODEL", "").strip()
+    env_ollama = env.get("LOCALSOC_OLLAMA_URL", "").strip()
+    env_cpu = env.get("LOCALSOC_CPU_ONLY", "").strip().lower()
+    if env_model or env_ollama or env_cpu in {"0", "1", "true", "false"}:
+        localsoc_cfg = LocalSOCSettings(
+            enabled=localsoc_cfg.enabled,
+            ollama_url=env_ollama or localsoc_cfg.ollama_url,
+            model=env_model or localsoc_cfg.model,
+            cpu_only=(
+                env_cpu in {"1", "true"}
+                if env_cpu in {"0", "1", "true", "false"}
+                else localsoc_cfg.cpu_only
+            ),
+            guard_enabled=localsoc_cfg.guard_enabled,
+            top_k_candidates=localsoc_cfg.top_k_candidates,
+            language=localsoc_cfg.language,
+            chainsaw_path=localsoc_cfg.chainsaw_path,
+            chainsaw_mapping=localsoc_cfg.chainsaw_mapping,
+            sigma_rules_dir=localsoc_cfg.sigma_rules_dir,
+            mitre_path=localsoc_cfg.mitre_path,
+        )
+
     return Settings(
         api_key=api_key,
         realtime=sections["realtime"],
@@ -272,6 +317,7 @@ def load_settings(
         proactive=sections["proactive"],
         startup=sections["startup"],
         push_to_talk=sections["push_to_talk"],
+        localsoc=localsoc_cfg,
         log_level=log_level,
         paths=paths,
     )

@@ -60,6 +60,11 @@ operator = [
 video = ["yt-dlp[default,curl-cffi]>=2024.4"]
 # Needed only for the global push-to-talk hotkey (hold Ctrl+Alt to talk).
 ptt = ["keyboard>=0.13.5"]
+# Needed for the offline LocalSOC Streamlit analyst console and RAM telemetry.
+soc = [
+    "streamlit>=1.35",
+    "psutil>=5.9",
+]
 dev = [
     "pytest>=8.0",
     "ruff>=0.5",

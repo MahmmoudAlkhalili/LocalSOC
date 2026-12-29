@@ -66,6 +66,7 @@ def _engine(
     *,
     sink: CapturingSink | None = None,
     clock: FakeClock | None = None,
+    suppress_microphone_while_speaking: bool = False,
 ) -> ConversationEngine:
     return ConversationEngine(
         client=client,
@@ -77,6 +78,7 @@ def _engine(
         backoff_policy=BackoffPolicy(initial_seconds=1.0, max_seconds=4.0, jitter_ratio=0.0),
         clock=clock or FakeClock(),
         healthy_session_seconds=30.0,
+        suppress_microphone_while_speaking=suppress_microphone_while_speaking,
     )
 
 
@@ -562,7 +564,12 @@ def test_the_microphone_is_gated_while_the_assistant_speaks() -> None:
         gap_seconds=0.01,
         linger_seconds=0.5,
     )
-    engine = _engine(client, registry, RecordingPresenter())
+    engine = _engine(
+        client,
+        registry,
+        RecordingPresenter(),
+        suppress_microphone_while_speaking=True,
+    )
     asyncio.run(engine.run(max_sessions=1))
 
     session = client.sessions[0]
@@ -584,7 +591,6 @@ def test_an_ungated_engine_still_streams_the_microphone() -> None:
         linger_seconds=0.5,
     )
     engine = _engine(client, registry, RecordingPresenter())
-    engine._suppress_while_speaking = False
     asyncio.run(engine.run(max_sessions=1))
 
     assert client.sessions[0].audio_sent, "the gate must be switchable off"

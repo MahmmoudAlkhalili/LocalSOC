@@ -271,7 +271,9 @@ _SCHEMA = {
 @tool(
     name="browser_control",
     description=(
-        "Drive a real, visible browser window across multiple steps: "
+        "Drive a real, visible desktop browser window across multiple steps. Never use "
+        "this for a phone, Android device, or emulator; use android_control with "
+        "open_url or web_search there. On the desktop, "
         "action='open' loads a site ('ebay', 'youtube.com', a full URL), "
         "'read' speaks what is on the page, 'click' follows a link or button "
         "by its visible text, 'type' fills a field (submit='yes' to search), "

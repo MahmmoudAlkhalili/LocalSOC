@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>LocalSOC — Offline AI Security Operations Console</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="app-ambient" aria-hidden="true"></div>
+
+  <div class="app-shell">
+    <!-- ==================== SIDEBAR NAVIGATION RAIL ==================== -->
+    <aside class="sidebar" id="sidebar">
+      <div class="brand">
+        <div class="brand-logo" aria-hidden="true">
+          <svg viewBox="0 0 32 32" width="24" height="24" fill="none">
+            <path d="M16 2.5L27 6.8v8.4c0 6.7-4.5 11.9-11 14.3-6.5-2.4-11-7.6-11-14.3V6.8L16 2.5Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round" fill="rgba(56,189,248,0.12)"/>
+            <path d="M11.5 16.2l3 3 6.2-6.5" stroke="#38BDF8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <div class="brand-name">LocalSOC <span class="brand-ver">v4</span></div>
+          <div class="brand-sub" data-i18n="brand_sub">عمليات أمنية محلية · أوفلاين</div>
+        </div>
+      </div>
+
+      <nav class="nav" aria-label="Primary Navigation">
+        <div class="nav-group">
+          <div class="nav-label" data-i18n="nav_ops">العمليات والمراقبة</div>
+          <button class="nav-item active" data-view="overview">
+            <span class="nav-icon" data-icon="layout"></span>
+            <span class="nav-text" data-i18n="view_overview">مركز القيادة</span>
+          </button>
+          <button class="nav-item" data-view="replay">
+            <span class="nav-icon" data-icon="activity"></span>
+            <span class="nav-text" data-i18n="view_replay">التدقيق والفرز الحي</span>
+            <span class="nav-badge" id="badge-alerts">0</span>
+          </button>
+          <button class="nav-item" data-view="injection">
+            <span class="nav-icon" data-icon="shield"></span>
+            <span class="nav-text" data-i18n="view_injection">مختبر حقن السجلات</span>
+            <span class="nav-badge subtle" id="badge-rq">RQ3</span>
+          </button>
+          <button class="nav-item" data-view="cases">
+            <span class="nav-icon" data-icon="folder"></span>
+            <span class="nav-text" data-i18n="view_cases">إدارة القضايا الحية</span>
+            <span class="nav-badge" id="badge-cases">0</span>
+          </button>
+        </div>
+
+        <div class="nav-group">
+          <div class="nav-label" data-i18n="nav_research">التقييم والاستخبارات</div>
+          <button class="nav-item" data-view="committee">
+            <span class="nav-icon" data-icon="chart"></span>
+            <span class="nav-text" data-i18n="view_committee">نتائج اللجنة والتقييم</span>
+            <span class="nav-badge accent">180</span>
+          </button>
+          <button class="nav-item" data-view="intel">
+            <span class="nav-icon" data-icon="network"></span>
+            <span class="nav-text" data-i18n="view_intel">خريطة الهجمات وMITRE</span>
+          </button>
+          <button class="nav-item" data-view="arena">
+            <span class="nav-icon" data-icon="scale"></span>
+            <span class="nav-text" data-i18n="view_arena">التحكيم الجدلي والساحة</span>
+          </button>
+        </div>
+
+        <div class="nav-group">
+          <div class="nav-label" data-i18n="nav_system">الذكاء والنظام</div>
+          <button class="nav-item" data-view="assistant">
+            <span class="nav-icon" data-icon="message"></span>
+            <span class="nav-text" data-i18n="view_assistant">المساعد الأمني الذكي</span>
+          </button>
+          <button class="nav-item" data-view="readiness">
+            <span class="nav-icon" data-icon="cpu"></span>
+            <span class="nav-text" data-i18n="view_readiness">جاهزية البيئة والعتاد</span>
+          </button>
+        </div>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="runtime-card">
+          <div class="runtime-head">
+            <span class="status-dot offline" id="side-ollama-dot"></span>
+            <span class="runtime-state" id="side-ollama-label">Ollama · Offline</span>
+          </div>
+          <label class="field-mini-label" for="global-model-select" data-i18n="lbl_model">النموذج المحلي (SLM)</label>
+          <select id="global-model-select" class="select-mini" dir="ltr"></select>
+          <div class="toggle-row">
+            <label class="switch-label">
+              <input type="checkbox" id="toggle-cpu-only" checked />
+              <span class="switch-ui"></span>
+              <span data-i18n="lbl_cpu_only">وضع CPU فقط</span>
+            </label>
+            <label class="switch-label">
+              <input type="checkbox" id="toggle-guard" checked />
+              <span class="switch-ui"></span>
+              <span data-i18n="lbl_guard">حارس الحقن</span>
+            </label>
+          </div>
+          <div class="ram-meter">
+            <div class="ram-meter-head">
+              <span data-i18n="lbl_ram">الذاكرة المتاحة</span>
+              <bdi dir="ltr" class="mono" id="side-ram-text">-- GB</bdi>
+            </div>
+            <div class="progress-track">
+              <div class="progress-fill" id="side-ram-bar" style="width:0%"></div>
+            </div>
+          </div>
+        </div>
+        <div class="team-credit">
+          <span>UCAS · Cybersecurity Track</span>
+          <span class="dot-sep">·</span>
+          <span>100% Local</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- ==================== MAIN CONTENT AREA ==================== -->
+    <div class="main-col">
+      <header class="topbar">
+        <div class="topbar-title-group">
+          <button class="mobile-menu-btn" id="mobile-menu-btn" aria-label="Menu">☰</button>
+          <div>
+            <div class="breadcrumb" id="topbar-breadcrumb">LocalSOC / مركز القيادة</div>
+            <h1 class="page-title" id="topbar-title">مركز القيادة الأمنية</h1>
+          </div>
+        </div>
+
+        <div class="topbar-actions">
+          <span class="pill-chip emerald" id="chip-airgap">
+            <span class="chip-dot"></span>
+            <span data-i18n="chip_airgap">معزول 100%</span>
+          </span>
+          <span class="pill-chip neutral" id="chip-engine" dir="ltr">
+            Sigma · MITRE · BM25
+          </span>
+          <div class="lang-switch" role="group" aria-label="Language">
+            <button class="lang-btn active" data-lang="ar">عربي</button>
+            <button class="lang-btn" data-lang="en">EN</button>
+          </div>
+          <button class="btn btn-primary btn-sm" id="btn-topbar-run">
+            <span data-icon="play"></span>
+            <span data-i18n="cta_run_scan">تشغيل التحليل</span>
+          </button>
+        </div>
+      </header>
+
+      <main class="content" id="content">
+        <!-- Rendered dynamically per active view -->
+        <div class="loading-shell">
+          <div class="spinner"></div>
+          <span data-i18n="loading">جاري تهيئة بيئة LocalSOC المحلية...</span>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <!-- ==================== SLIDE-OVER INVESTIGATION DRAWER ==================== -->
+  <div class="drawer-backdrop" id="drawer-backdrop"></div>
+  <aside class="drawer" id="drawer" aria-hidden="true">
+    <div class="drawer-header">
+      <div>
+        <div class="drawer-kicker mono" id="drawer-kicker">ALERT DETAIL</div>
+        <h2 class="drawer-title" id="drawer-title">—</h2>
+      </div>
+      <button class="icon-btn" id="drawer-close" aria-label="Close">✕</button>
+    </div>
+    <div class="drawer-body" id="drawer-body"></div>
+  </aside>
+
+  <!-- ==================== TOAST STACK ==================== -->
+  <div class="toast-stack" id="toast-stack" aria-live="polite"></div>
+
+  <script src="/static/charts.js"></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>

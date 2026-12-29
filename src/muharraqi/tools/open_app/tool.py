@@ -92,9 +92,10 @@ _SCHEMA = {
 @tool(
     name="open_app",
     description=(
-        "Open an application on this computer by name: Notepad, Chrome, Word, "
+        "Open a Windows desktop application on this computer by name: Notepad, Chrome, Word, "
         "Calculator, VS Code, Settings, or any installed program. Use whenever "
-        "the user asks to open, launch, or start a program."
+        "the user asks to open, launch, or start a desktop program. Never use this "
+        "for a phone, Android device, or emulator; use android_control there."
     ),
     parameters=_SCHEMA,
     timeout_seconds=15.0,

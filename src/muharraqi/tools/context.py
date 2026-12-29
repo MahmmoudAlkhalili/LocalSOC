@@ -9,8 +9,9 @@ window, or HTTP client.
 from __future__ import annotations
 
 import contextlib
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from typing import Any
 
 from muharraqi.core.ports import Presenter
 
@@ -30,6 +31,15 @@ class ToolContext:
     #: speaks it. Thread-safe and fire-and-forget: a reminder firing from a
     #: timer thread is the canonical caller. ``None`` when no engine is wired.
     system_message: Callable[[str], None] | None = None
+    phone_status: Callable[[Mapping[str, Any]], None] | None = None
+
+    def report_phone(self, status: Mapping[str, Any]) -> None:
+        """Typed backend status; never infer trusted speech from screen text tags."""
+        with contextlib.suppress(Exception):
+            if self.phone_status is not None:
+                self.phone_status(status)
+            else:
+                self.alert(str(status.get("announcement", "نتيجة الهاتف غير مؤكدة.")))
 
     def log(self, message: str) -> None:
         """Surface progress to the user. Never raises.

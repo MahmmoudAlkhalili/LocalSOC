@@ -44,12 +44,16 @@ class DashboardHub:
         self.on_command: Callable[[str], Awaitable[bool]] | None = None
         self.on_interrupt: Callable[[], int] | None = None
         self.on_voice: Callable[[bytes], Awaitable[bool]] | None = None
+        self.on_voice_status: Callable[[], dict[str, object]] | None = None
         #: Returns the resulting muted state.
         self.on_mute: Callable[[], bool] | None = None
         #: The terminals board: run one action, and snapshot the live jobs.
         #: Both blocking-safe (the server runs them in a worker thread).
         self.on_terminal: Callable[[dict[str, Any]], str] | None = None
         self.on_terminal_snapshot: Callable[[], dict[str, Any]] | None = None
+        self.on_phone: Callable[[dict[str, Any]], dict[str, Any]] | None = None
+        self.on_phone_screen: Callable[[str], bytes | None] | None = None
+        self.on_phone_shutdown: Callable[[], None] | None = None
         #: Starts a read-only Claude diagnosis; returns the job id.
         self.on_claude_report: Callable[[], str] | None = None
         #: The live tool roster, for the knowledge graph. Plain names only,

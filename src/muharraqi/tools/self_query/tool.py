@@ -30,7 +30,7 @@ from muharraqi.tools.registry import ToolRegistry, default_registry, tool
 _GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("system and desktop", (
         "system_status", "computer_settings", "computer_control",
-        "manage_monitor", "screen_process", "mic_check",
+        "android_control", "manage_monitor", "screen_process", "mic_check",
     )),
     ("web and media", (
         "web_search", "open_web", "youtube_video", "browser_control",

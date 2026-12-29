@@ -65,12 +65,12 @@ against `SYSTEM_SPECIFICATION.md` as the source of truth.
 | Rotating file + stderr logging | working | `app/bootstrap.py` |
 | Long-term memory: facts, journal, dialect KB, episodes | working | `memory/` + prompt steps |
 | Session-end consolidation (Groq distiller, open loops) | working | `memory/consolidate.py` |
-| Microphone gate: no self-interruption while speaking | working | `kernel/engine.py` |
+| Open full-duplex microphone: speak or interrupt without a key | working | continuous uplink + Gemini interruption events; optional gate in `kernel/engine.py` |
 | Microphone mute toggle | working | `POST /api/mute` |
 | Persistent reminders (survive restarts, overdue fire late) | working | `tools/reminder` |
 | Proactive check-ins after user silence | working | engine `[PROACTIVE_CHECK]` pump |
 | Speaks first on launch: greeting, pending reminders, top open loop | working | engine `[STARTUP_BRIEFING]` on the first connection only; `startup.greet` setting |
-| Push-to-talk (default): hold Ctrl+Alt to talk; mic and connection closed otherwise | working | `adapters/hotkey.py` global hook → engine on-demand sessions, idle close; `push_to_talk` settings; `[ptt]` extra |
+| Optional push-to-talk: hold Ctrl+Alt to talk when explicitly enabled | working | `adapters/hotkey.py` global hook → engine on-demand sessions, idle close; `push_to_talk` settings; `[ptt]` extra |
 | Multi-provider key pool (Gemini + Groq spares) | later step | keys staged in `.env`, unread |
 
 ---
@@ -108,7 +108,7 @@ muharraqi 0.1.0
   log file         : ...\data\logs\muharraqi.log
   model            : models/gemini-2.5-flash-native-audio-preview-12-2025
   voice            : Charon
-  tools registered : 17 (computer_control, computer_settings, failure_report, ...)
+  tools registered : 39 (android_control, android_task, browser_control, capability_catalog, ...)
   API key          : present
   speech backend   : installed
   audio backend    : NOT installed
@@ -374,10 +374,12 @@ Gated audio is **dropped, not buffered**: stale audio from while the assistant
 was talking is worse than none, and delivering it late would interrupt whatever
 it says next.
 
-Set `audio.suppress_microphone_while_speaking` to `false` to turn this off —
-worth doing on headphones, where nothing leaks back and true barge-in is worth
-having. `POST /api/mute` (the dashboard's 🔇 button) closes the microphone
-outright, which is what you want when talking only through press-to-talk.
+The gate is **off by default**, giving a full-duplex conversation: the
+microphone remains live while Muharraqi speaks, and real user speech can trigger
+an immediate interruption. Headphones or system acoustic echo cancellation are
+recommended. Set `audio.suppress_microphone_while_speaking` to `true` if speaker
+echo causes false interruptions. `POST /api/mute` (the dashboard's 🔇 button)
+still closes the microphone outright when privacy is needed.
 
 ### Threading boundary
 
@@ -446,7 +448,7 @@ may return a bare string, which means success. Tools receive a `ToolContext`
 a concrete speaker, window, or HTTP client — and grows by adding a field there,
 not an import inside a tool body.
 
-### Shipped tools (36)
+### Shipped tools (39)
 
 | Tool | What it does |
 | --- | --- |
@@ -466,6 +468,8 @@ not an import inside a tool body.
 | `file_controller` | list/read/write/create/delete/move/copy/rename; delete & overwrite need `confirm=true` |
 | `computer_settings` | Volume (pycaw), brightness (SBC), Wi-Fi (netsh), lock; each degrades per-capability |
 | `computer_control` | Blind keyboard/mouse: type, hotkey, press, click, scroll (pyautogui) |
+| `android_control` | USB/wireless connection setup and read-only Android diagnostics: status, pairing, app discovery, UI text, screenshots and media state. Direct inputs are rejected in code; every phone interaction must use `android_task` |
+| `android_task` | Bounded screen-aware phone/social-media worker. Reads the real foreground app, UI controls and screenshot, plans one action with Gemini vision, rechecks its target and independently verifies completion. Start/status/stop, native-app discovery and website fallback; sensitive actions pause for user review on `/phone` |
 | `computer_use` | SIGHTED desktop operator: OpenAI's GA computer-use integration (`gpt-5.6` + the `computer` tool) screenshots the screen and clicks/types/scrolls in a loop until a whole desktop task is done (`operator` extra + `OPENAI_API_KEY`). Answers **at once** and works in the background, narrating working turns and speaking the outcome as `[SYSTEM_ALERT]`s — no minutes of silence, and the report survives a push-to-talk session idling out mid-run. One run at a time. Desktop only — web tasks stay on `browser_control`. Corner failsafe aborts; service safety checks stop the run unless the user confirmed. The old `computer-use-preview` model was retired 2026-07-23; if OpenAI renames again, the tool says so instead of reading a 404 aloud |
 | `multi_terminal` | Named background jobs: start/read/list/stop; shares terminal's refusal list |
 | `screen_process` | Screenshot → Gemini vision; "read the error on my screen" |
@@ -721,11 +725,17 @@ malformed JSON names the file. Nothing is ever silently defaulted.
     "input_device": null,          // name or index; null = system default
     "output_device": null,
     "capture_block_frames": 1024,
-    "suppress_microphone_while_speaking": true
+    "suppress_microphone_while_speaking": false
   },
 
   "proactive": {
     "idle_minutes": 30.0            // one [PROACTIVE_CHECK] per exchange; 0 disables
+  },
+
+  "push_to_talk": {
+    "enabled": false,                // true restores hold-Ctrl+Alt mode
+    "hotkey": "ctrl+alt",
+    "idle_close_seconds": 30.0
   },
 
   "reconnect": {
@@ -812,7 +822,7 @@ Muharraqi/
 │   │   └── dashboard/{hub,server}.py + static/
 │   ├── config/{settings,paths,dotenv}.py
 │   └── app/{cli,container,bootstrap}.py    # the composition root
-├── tests/                        # 173 tests: fast, offline, no hardware
+├── tests/                        # Offline unit/integration tests; no phone or API calls
 └── data/                         # ← all mutable state (git-ignored)
     ├── config/{settings.json,secrets.json}
     ├── logs/muharraqi.log
@@ -844,6 +854,91 @@ Every third-party package belongs to an adapter and is therefore optional.
 | `video` | `yt-dlp>=2024.4` | Non-YouTube video links in `video_understand` (YouTube needs nothing extra) |
 | `dev` | `pytest>=8.0`, `ruff>=0.5`, `mypy>=1.10` | Tests, lint, type-check |
 
+`android_control` has no Python dependency. It requires the external Android
+SDK Platform-Tools (`adb`). USB phones are discovered automatically after the
+phone approves this computer. For Android 11+ wireless debugging it can discover
+services, pair once with the six-digit code shown by Android, and connect using
+the connection address shown by the phone. It can also switch an attached USB
+phone to legacy Wi-Fi ADB on port 5555. The tool checks PATH and Android Studio's
+standard SDK folder automatically.
+
+`android_control` is connection/read-only access only. Model calls to `tap`,
+`click_text`, keys, typing, opening apps/URLs, playback and ad-skipping primitives
+are rejected before ADB runs. No argument can enable direct input. All interactions,
+including a single Share or Skip request, use `android_task` with the original
+user request. A text dump alone is not image analysis. Opaque WebViews require
+visual targeting, not guessed labels or coordinates. No app download is required.
+
+### Screen-aware phone tasks and social apps
+
+`android_task` is the high-level phone route. It runs one job at a time and shares
+the same ADB lock as `android_control`. It supports generic UI navigation across
+installed applications, with discovery hints for YouTube, Instagram, Facebook,
+TikTok, X, WhatsApp, Telegram, Snapchat, Messenger, Threads, LinkedIn, Reddit,
+Pinterest and Discord. Hints are **not** an installation or compatibility claim.
+Absent apps can use a website when the task permits; login and mobile-site
+limitations are reported rather than worked around by installing software.
+
+To run the **voice-first assistant with the main dashboard and phone board**:
+
+```powershell
+py -3.13 -m muharraqi.app.phone
+```
+
+Open the main dashboard link printed at startup and speak into the computer's
+microphone. Speech is the primary input; no typing or Start button is required.
+The normal defaults listen continuously, including while the phone task runs.
+The main dashboard and `/phone` share one conversation, microphone and worker.
+The phone board shows actual microphone streaming status, heard/spoken text,
+progress, the latest observed screen, a bounded log, verification and Stop.
+Sensitive-step confirmations and final results are announced through that same
+voice session. Manual text/serial input is an optional collapsed diagnostic panel.
+For a **silent diagnostic board only**, explicitly add `--dashboard-only`; this
+does not start the microphone. Connection/pairing remains available
+through `android_control`; cloud-phone services may separately require their
+own `glogin` command, which is not persisted in task reports.
+
+The worker uses the configured Gemini key and `google-genai`/Pillow already
+available to the app. Current screen images are sent to that vision service.
+Screenshots stay in RAM locally; small final reports are saved under
+`data/state/android_tasks/`. It never resumes an old job automatically after
+restart. Do not place passwords or other sensitive information in a task.
+
+Execution is limited to 20 steps by default (maximum 40), and eight minutes
+including approval waits. Every tap is grounded in a fresh control or image;
+visual coordinates are normalized before scaling to the phone and audited
+separately, even after approval. Changed screens invalidate stale actions.
+Planning receives a clean screenshot plus a diagnostic coordinate-grid copy.
+The independent point audit marks the exact proposed pixel with a crosshair;
+it must match the requested button rather than a nearby control. Rejected
+coordinates are recorded for replanning, not executed. These overlays exist
+only in memory for vision analysis and never change the actual phone screen.
+Image age includes the UI/foreground read: missing images or snapshots older
+than 30 seconds block execution and confirmation. After every input, including
+the final allowed step, an independent verifier checks a new screenshot and UI.
+Success requires `state=completed`, `verified=true` and nonempty verification
+evidence tied to the observed image version. Voice results include an explicit
+announcement; errors are sent to the speech service with `failed=true`.
+With the phone worker enabled, reply audio/text is buffered until the turn's
+tool calls are known. Phone replies are released only when their transcript
+matches the backend-authored status; a premature claim is discarded, with one
+bounded request to re-speak the actual status. This can add response latency,
+but the microphone continues streaming. Ordinary replies pass through at the
+turn boundary; interruption drops buffered speech. If re-speaking fails, the
+actual status remains visible rather than playing an unverified confirmation.
+The worker independently checks a fresh screen before reporting completion;
+media also needs a matching title, active media session and no detected ad.
+If Android hides media metadata, playback remains unverified, not guessed.
+
+Posts, messages, account changes, engagement, deletion and ambiguous controls
+pause for **one-use confirmation on the Phone board**. The model tool cannot
+approve itself. These guards reduce risk; visual understanding is not infallible,
+so review the recipient, content and screenshot before approving. Password,
+permission and unsupported screens can stop the task. Stop prevents new input
+after in-flight work returns; it cannot undo an input already delivered to ADB.
+No downloading, posting or sending is part of the default smoke test. A completed
+test on one website does not certify every social app or every feature.
+
 Every optional import is lazy, and every absence produces an actionable message
 naming the exact `pip install` command — never an `ImportError` traceback and
 never a silent workaround. The Gemini adapter even tolerates a renamed SDK
@@ -860,10 +955,11 @@ ruff check .      # lint
 mypy              # type-check src/muharraqi
 ```
 
-**173 tests across 15 files.** No test sleeps for real (a `FakeClock` satisfies
-the `Clock` port) and none touches the process environment — `load_settings`
-accepts an injected `environ`, which also disables `.env` discovery to keep tests
-hermetic.
+The suite runs without a real phone or network calls. Phone-worker tests replace
+ADB and vision at their boundaries, including stale targets, cancellation during
+planning, single-use confirmations and false playback claims. Worker integration
+tests use bounded thread synchronization; engine timing uses a `FakeClock`.
+`load_settings` accepts an injected `environ`, disabling `.env` discovery in tests.
 
 | File | Tests | Covers |
 | --- | --- | --- |

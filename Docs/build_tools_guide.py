@@ -143,6 +143,28 @@ G = {
   passes="Keystrokes land in whatever window is in front. He is BLIND here - pair with screen_process to look.",
   fail="No pyautogui → unavailable + install command.",
   needs="pip install -e .[control]. Tip: click into the target window first."),
+"android_control": dict(wave=2, say=[
+    "Check the Android phone", "List installed phone apps",
+    "Take a screenshot of the phone", "افحص اتصال التلفون"],
+  test=["Enable USB debugging, connect and unlock the phone, then approve this computer.",
+        "Say 'check the Android phone' - it reports the real serial and model.",
+        "Confirm direct input calls are rejected and routed to android_task.",
+        "Say 'take a screenshot of the phone' - a real PNG is saved."],
+  passes="ADB reports the actual connection/apps/screen; phone input requires android_task.",
+  fail="No ADB, no phone, an offline device, and missing USB approval are each named plainly.",
+  needs="Android SDK Platform-Tools plus USB debugging, or Android 11+ Wireless debugging with its address and six-digit pairing code."),
+"android_task": dict(wave=2, say=[
+    "Find this song on YouTube on my phone and play it",
+    "Browse Instagram on my phone without posting", "Stop the phone task"],
+  test=["Open the Phone dashboard with a connected, authorized Android device.",
+        "Start a browsing task and inspect its actual screenshot and action log.",
+        "Check completion evidence; a successful tap alone must not count.",
+        "Stop a running task; no new inputs should be sent."],
+  passes="A bounded observe/act/verify worker controls the actual phone and reports evidence.",
+  fail=("Absent apps, login requirements, unavailable metadata and stale screens "
+        "are reported honestly."),
+  needs=("ADB, existing Gemini vision key and Pillow. Screens are sent to the configured "
+         "vision service. Sensitive steps require one-use Phone-board approval.")),
 "multi_terminal": dict(wave=2, say=[
     "Start a background job called ping that runs ping google.com -t",
     "Read the ping job", "List the jobs", "Stop the ping job",
@@ -370,7 +392,7 @@ ORDER = {
     1: ["system_status", "open_web", "open_app", "weather", "reminder", "mic_check",
         "failure_report", "save_memory", "memory_status"],
     2: ["web_search", "terminal", "file_controller", "computer_settings", "computer_control",
-        "multi_terminal", "screen_process", "youtube_video"],
+        "android_control", "android_task", "multi_terminal", "screen_process", "youtube_video"],
     3: ["second_mind", "manage_monitor", "video_understand", "file_processor", "code_helper",
         "browser_control"],
     4: ["self_query", "capability_catalog", "learn_capability", "capability_run",

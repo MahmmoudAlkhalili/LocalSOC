@@ -36,6 +36,41 @@ class FakeTypes:
             self.data = data
             self.mime_type = mime_type
 
+    class FunctionResponse:
+        def __init__(self, **kwargs):
+            self.__dict__.update(kwargs)
+
+
+def test_tool_failure_is_explicit_on_the_live_voice_wire():
+    from muharraqi.core.tools import ToolCall, ToolInvocation, ToolResult
+
+    sent = []
+
+    class Sdk:
+        async def send_tool_response(self, **kwargs):
+            sent.extend(kwargs["function_responses"])
+
+    session = _GeminiSession(Sdk(), FakeTypes)
+    asyncio.run(session.send_tool_results([
+        ToolInvocation(ToolCall("1", "android_control"), ToolResult.failure("No tap was sent.")),
+    ]))
+    assert sent[0].response["failed"] is True
+    assert sent[0].response["result"] == "No tap was sent."
+
+
+def test_tool_call_precedes_same_packet_turn_complete():
+    from types import SimpleNamespace
+
+    from muharraqi.core.conversation import ToolCallsRequested, TurnComplete
+
+    message = _Message(text="premature success", turn_complete=True)
+    message.tool_call = SimpleNamespace(function_calls=[
+        SimpleNamespace(id="1", name="android_task", args={"action": "start"}),
+    ])
+    events = _GeminiSession(FakeSdkSession(), FakeTypes)._translate(message)
+    kinds = [type(event) for event in events]
+    assert kinds.index(ToolCallsRequested) < kinds.index(TurnComplete)
+
 
 class _Message:
     """The minimal shape of one SDK server message."""

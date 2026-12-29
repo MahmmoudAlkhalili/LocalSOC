@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Muharraqi — Phone</title>
+<style>
+:root{color-scheme:dark;font-family:Tahoma,"Segoe UI",sans-serif;background:#061016;color:#dce9e8}
+*{box-sizing:border-box}body{margin:0;padding:28px;max-width:1350px;margin-inline:auto}
+header{display:flex;justify-content:space-between;align-items:center;margin-bottom:24px}
+h1{font-size:26px;margin:0}h2{font-size:18px}p{line-height:1.8;color:#adbfbe}
+a{color:#71d7c6}.layout{display:grid;grid-template-columns:minmax(320px,1.4fr) minmax(250px,1fr);gap:22px}
+section{background:#0b1a22;border:1px solid #244049;border-radius:14px;padding:22px;margin-bottom:18px}
+label{display:block;margin-bottom:9px}textarea,input{width:100%;background:#051219;border:1px solid #36545d;border-radius:8px;padding:12px;color:#e7f4f1;font:inherit;margin-bottom:18px}
+textarea{resize:vertical;min-height:110px}input{direction:ltr}button{background:#8ee3cf;color:#05231c;border:0;border-radius:8px;padding:12px 20px;font:inherit;cursor:pointer;margin:4px}
+button.secondary{background:#203b45;color:#dce9e8}button.stop{background:#693b42;color:#fff}button:disabled{opacity:.4;cursor:not-allowed}
+.badge{padding:7px 13px;border-radius:20px;background:#193b40;color:#8ee3cf;display:inline-block}
+#message{white-space:pre-wrap}#approval{border-color:#d8af62;background:#302b1e}#approval pre{white-space:pre-wrap;overflow-wrap:anywhere}
+#screen{max-width:100%;max-height:680px;display:block;margin:12px auto;border-radius:10px}
+#screen[hidden], [hidden]{display:none!important}#history{padding-inline-start:22px;line-height:1.8;font-size:14px}
+#apps{white-space:pre-wrap;overflow-wrap:anywhere;max-height:350px;overflow:auto;font-size:13px}
+.muted{color:#a0b4b7;font-size:13px}.error{color:#ffadad}footer{padding:5px 0 45px}
+@media(max-width:760px){body{padding:16px}.layout{grid-template-columns:1fr}header{align-items:flex-start;gap:15px}h1{font-size:22px}}
+</style></head>
+<body><header><div><h1 dir="ltr">Muharraqi / Phone</h1><p>أنت تتكلم، ومحرقي يرى الهاتف وينفّذ ويتحقق.</p></div><a href="/dash">المحادثة الرئيسية</a></header>
+<div class="layout"><main>
+<section aria-live="polite"><h2>التحكم بالصوت هو الأساس</h2>
+<span id="voice-state" class="badge">جارٍ فحص الاتصال الصوتي</span>
+<p id="voice-help">تحدث في ميكروفون الجهاز: «افتح يوتيوب على الهاتف وشغّل الأغنية». لا تحتاج كتابة الأمر أو الضغط على ابدأ.</p>
+<button id="mute" class="secondary" disabled>كتم الميكروفون</button>
+<button id="stop" class="stop" disabled>إيقاف مهمة الهاتف</button>
+<p class="muted">يمكنك متابعة الكلام أثناء تنفيذ المهمة، وقول «أوقف مهمة الهاتف». الكتم يوقف الاستماع ولا يلغي المهمة الجارية.</p>
+<p><span class="muted">سمعت منك: </span><span id="heard">—</span></p>
+<p><span class="muted">محرقي: </span><span id="reply">—</span></p>
+<p id="error" class="error" role="alert"></p></section>
+<section><details id="manual"><summary>أدوات يدوية واختبار الاتصال — اختياري</summary><br><label for="task">أمر مكتوب بديل</label>
+<textarea id="task" placeholder="ابحث عن الأغنية على يوتيوب وشغّلها، وتخطَّ الإعلان عندما يظهر الزر"></textarea>
+<label for="serial">الهاتف — اتركه فارغًا إذا كان هناك هاتف واحد متصل</label>
+<input id="serial" autocomplete="off" placeholder="USB serial or address:port">
+<button id="start">ابدأ المهمة المكتوبة</button>
+<button id="devices" class="secondary">الأجهزة</button><button id="list" class="secondary">التطبيقات الفعلية</button>
+<p class="muted">الصوت وصور الشاشة تُحلّل بخدمات الذكاء المهيأة بالمشروع. صور الهاتف تبقى في الذاكرة محليًا. لا تنزيلات تلقائية. شاشات الدخول والأذونات قد تحتاج تدخلك.</p>
+<pre id="apps"></pre></details></section>
+<section aria-live="polite"><span id="state" class="badge">جاهز</span><p id="message">لا توجد مهمة هاتف نشطة.</p><p id="steps" class="muted"></p></section>
+<section id="approval" hidden><h2>موافقتك مطلوبة لهذه الخطوة فقط</h2>
+<p>راجع التطبيق والمستلم والمحتوى في الصورة. يمكنك إيقاف المهمة دون تنفيذ هذه الخطوة.</p>
+<pre id="decision"></pre><button id="approve">أوافق على هذه الخطوة</button></section>
+<section><h2>سجل التنفيذ والتحقق</h2><ol id="history"></ol></section>
+</main><aside><section><h2>آخر شاشة قرأها محرقي</h2><p id="foreground" class="muted"></p>
+<img id="screen" hidden alt="آخر لقطة من الهاتف أثناء المهمة"><p id="screen-note" class="muted">ستظهر صورة عند قراءة الهاتف أثناء المهمة. ليست بثًا مباشرًا.</p></section></aside></div>
+<footer class="muted">يدعم اكتشاف التطبيقات المثبتة والتحكم المرئي العام. توفر التطبيق أو موقعه لا يعني أن جميع ميزاته اختُبرت.</footer>
+<script>
+const el=id=>document.getElementById(id);
+let current={}, imageKey='', pending=false, muting=false;
+const states={idle:'جاهز',running:'جارٍ التنفيذ',waiting_confirmation:'بانتظار موافقتك',completed:'مكتمل ومتحقق',blocked:'يحتاج تدخلك',failed:'تعذر الإكمال',stopping:'جارٍ الإيقاف',stopped:'متوقف'};
+async function api(body){
+ const response=await fetch('/api/phone',{method:'POST',headers:{'Content-Type':'application/json','X-Muharraqi-Phone':'1'},body:JSON.stringify(body)});
+ const data=await response.json(); if(!response.ok)throw Error(data.error||'تعذر الاتصال'); return data;
+}
+function render(data){
+ current=data; const active=['running','waiting_confirmation','stopping'].includes(data.state);
+ const verified=data.state==='completed'&&data.verified===true&&Boolean(data.verification?.evidence);
+ el('state').textContent=data.state==='completed'&&!verified?'نتيجة غير مؤكدة':(states[data.state]||data.state);
+ el('message').textContent=(data.announcement?data.announcement+'\n':'')+(data.message||'');
+ el('steps').textContent=data.id?`المهمة ${data.id} · الخطوات ${data.steps} / ${data.max_steps}`:'';
+ el('start').disabled=active||pending;el('stop').disabled=!active;el('devices').disabled=active;el('list').disabled=active;
+ el('foreground').textContent=data.foreground||'';
+ el('history').replaceChildren(...(data.history||[]).map(item=>{const li=document.createElement('li');li.textContent=item.detail;return li;}));
+ el('approval').hidden=!data.pending;el('approve').disabled=pending||!data.pending;
+ if(data.pending)el('decision').textContent=JSON.stringify(data.pending.action,null,2);
+ const key=`${data.id}:${data.image_version}`;
+ if(data.image_version&&imageKey!==key){imageKey=key;el('screen').src=`/api/phone/screen?job_id=${encodeURIComponent(data.id)}&v=${data.image_version}`;el('screen').hidden=false;}
+ if(!data.image_version){el('screen').hidden=true;el('screen').removeAttribute('src');imageKey='';}
+ if(data.voice)renderVoice(data.voice);
+}
+function renderVoice(voice){
+ el('mute').disabled=!voice.enabled||muting;
+ el('mute').textContent=voice.muted?'تشغيل الميكروفون':'كتم الميكروفون';
+ let label='جارٍ الاتصال بالصوت';
+ if(!voice.enabled)label='وضع لوحة فقط — الميكروفون غير مشغّل';
+ else if(voice.muted)label='الميكروفون مكتوم';
+ else if(voice.microphone_streaming)label='الميكروفون مفتوح ويستمع';
+ else if(voice.connected&&voice.mode==='push_to_talk')label='وضع الضغط للتحدث مفعّل';
+ else if(voice.connected)label='متصل — بانتظار إشارة الميكروفون';
+ el('voice-state').textContent=label;
+ el('voice-help').textContent=voice.enabled?
+  'تحدث في ميكروفون الجهاز: «افتح يوتيوب على الهاتف وشغّل الأغنية». سيبدأ التنفيذ من كلامك مباشرة.':
+  'شغّل محرقي في الوضع الصوتي العادي. وضع dashboard-only مخصص للتشخيص ولا يستمع.';
+}
+async function act(body){
+ if(pending)return;pending=true;el('error').textContent='';el('start').disabled=true;el('approve').disabled=true;
+ try{const result=await api(body);if(result.result)el('apps').textContent=result.result;else render(result);}
+ catch(error){el('error').textContent=error.message;}finally{pending=false;await refresh();}
+}
+async function refresh(){
+ try{const response=await fetch('/phone-data',{cache:'no-store'});const data=await response.json();if(!response.ok)throw Error(data.error);render(data);}
+ catch(error){el('error').textContent=error.message||'تعذر تحديث الحالة';}
+}
+el('start').onclick=()=>act({action:'start',task:el('task').value,serial:el('serial').value});
+el('stop').onclick=()=>act({action:'stop',job_id:current.id});
+el('devices').onclick=()=>act({action:'devices'});
+el('list').onclick=()=>act({action:'apps',serial:el('serial').value});
+el('approve').onclick=()=>{if(current.pending)act({action:'approve',job_id:current.id,token:current.pending.token});};
+el('mute').onclick=async()=>{
+ if(muting)return;muting=true;el('mute').disabled=true;
+ try{const response=await fetch('/api/mute',{method:'POST'});const data=await response.json();if(!response.ok)throw Error(data.error);}
+ catch(error){el('error').textContent=error.message;}finally{muting=false;await refresh();}
+};
+function connectConversation(){
+ const protocol=location.protocol==='https:'?'wss:':'ws:';
+ const socket=new WebSocket(`${protocol}//${location.host}/ws?token=__TOKEN__`);
+ socket.onmessage=event=>{try{const item=JSON.parse(event.data);
+  if(item.type==='log'||item.type==='transcript'){
+   if(item.speaker==='user')el('heard').textContent=item.text;
+   if(item.speaker==='jarvis'||item.speaker==='assistant')el('reply').textContent=item.text;
+  }}catch{ /* Ignore malformed events; status polling remains available. */ }};
+ socket.onclose=()=>setTimeout(connectConversation,3000);
+}
+connectConversation();
+async function poll(){if(!pending)await refresh();setTimeout(poll,3000);}poll();
+</script></body></html>

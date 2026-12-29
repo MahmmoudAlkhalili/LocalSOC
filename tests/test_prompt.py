@@ -77,6 +77,33 @@ def test_no_tools_is_stated_honestly_not_hidden() -> None:
     assert "You currently have NO tools" in assembled.text
 
 
+def test_android_tool_injects_hard_phone_routing() -> None:
+    android = ToolSpec(name="android_control", description="Control Android through ADB.")
+
+    assembled = assemble(_ctx(tools=(android,)))
+
+    assert "[ANDROID TASK ROUTING — HARD RULE]" in assembled.text
+    assert "android_task worker is unavailable" in assembled.text
+    assert "Phone inputs are disabled" in assembled.text
+    assert "READ-ONLY" in assembled.text
+    assert "read_screen" in assembled.text
+
+
+def test_android_worker_takes_priority_and_cannot_self_approve() -> None:
+    assembled = assemble(_ctx(tools=(
+        ToolSpec(name="android_control", description="Android primitives"),
+        ToolSpec(name="android_task", description="Android worker"),
+    )))
+    assert "MUST use android_task start" in assembled.text
+    assert "STARTED, not completed" in assembled.text
+    assert "Never obtain/click/submit approval through another tool" in assembled.text
+    assert "Voice is the primary interface" in assembled.text
+    assert "never ask the user to type a task" in assembled.text
+    assert "disabled in code" in assembled.text
+    assert "verified=true" in assembled.text
+    assert "Call the tool FIRST" in assembled.text
+
+
 def test_a_broken_step_is_skipped_and_reported_never_fatal() -> None:
     """One broken store must not stop the assistant from connecting."""
 

@@ -1,11 +1,13 @@
 """Command-line entry point.
 
-Three modes, each answering a different question:
-
-    --check     Is this machine configured and ready?
-    --offline   Does the conversation loop work, end to end, with no
-                network, no API key, and no audio hardware?
-    (default)   Run the assistant for real.
+Modes:
+    --localsoc        Launch the offline LocalSOC Streamlit analyst console.
+    --localsoc-check  Report offline LocalSOC readiness (Ollama, Sigma, BM25, Streamlit).
+    --localsoc-eval   Run the LocalSOC RQ2/RQ3 ablation benchmark from the CLI.
+    --check           Is this machine configured and ready for legacy voice mode?
+    --offline         Does the conversation loop work, end to end, with no
+                      network, no API key, and no audio hardware?
+    (default)         Run the assistant for real.
 """
 
 from __future__ import annotations
@@ -14,9 +16,12 @@ import argparse
 import asyncio
 import contextlib
 import logging
+import os
 import signal
+import subprocess
 import sys
 import webbrowser
+from pathlib import Path
 
 from muharraqi import __version__
 from muharraqi.adapters.dashboard.hub import DashboardHub
@@ -32,6 +37,10 @@ from muharraqi.app.container import (
     connect_dashboard,
     with_dashboard,
 )
+from muharraqi.app.localsoc import (
+    build_localsoc_pipeline,
+    check_localsoc_readiness,
+)
 from muharraqi.config.settings import Settings, load_settings
 from muharraqi.core.errors import ConfigurationError, MuharraqiError
 from muharraqi.core.ports import Presenter
@@ -45,10 +54,31 @@ _log = logging.getLogger(__name__)
 def _parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         prog="muharraqi",
-        description="A real-time, voice-first personal AI assistant.",
+        description="Muharraqi / LocalSOC - Privacy-preserving offline SOC AI assistant.",
     )
     parser.add_argument("--version", action="version", version=f"muharraqi {__version__}")
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--localsoc",
+        action="store_true",
+        help="Launch the offline LocalSOC Streamlit analyst console (Ollama + Sigma + BM25).",
+    )
+    mode.add_argument(
+        "--localsoc-check",
+        action="store_true",
+        help="Report offline LocalSOC readiness (Ollama, Sigma, MITRE, Streamlit).",
+    )
+    mode.add_argument(
+        "--localsoc-eval",
+        action="store_true",
+        help="Run the LocalSOC RQ2/RQ3 Ablation Study and export JSON/CSV metrics.",
+    )
+    mode.add_argument(
+        "--localsoc-committee-eval",
+        action="store_true",
+        help="Run the committee-revised protocol (180 cases: 60 dev w/ 5-fold CV + 120 frozen test; "
+        "mandatory A0-A2 & B-D; 95% cluster bootstrap & Clopper-Pearson CIs; Atomic orig vs mod).",
+    )
     mode.add_argument(
         "--check",
         action="store_true",
@@ -59,6 +89,39 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
         action="store_true",
         help="Run the conversation loop against a scripted backend "
         "(no network, no API key, no audio hardware).",
+    )
+    parser.add_argument(
+        "--localsoc-model",
+        default=None,
+        help="Override Ollama model for LocalSOC (e.g. qwen2.5:3b, qwen2.5:1.5b, qwen2.5:7b).",
+    )
+    parser.add_argument(
+        "--localsoc-port",
+        type=int,
+        default=8501,
+        help="Port for the LocalSOC analyst console (default: 8501).",
+    )
+    parser.add_argument(
+        "--localsoc-ui",
+        choices=("web", "streamlit"),
+        default="web",
+        help="Frontend to launch for --localsoc: 'web' (flagship offline FastAPI console, default) or 'streamlit'.",
+    )
+    parser.add_argument(
+        "--include-llm-only",
+        action="store_true",
+        help="For --localsoc-eval: also include the unfiltered 1_llm_only baseline.",
+    )
+    parser.add_argument(
+        "--include-optional",
+        action="store_true",
+        help="For --localsoc-committee-eval: also run optional cascade (Arm E), 7B model, and dialect Arabic.",
+    )
+    parser.add_argument(
+        "--bootstrap-iters",
+        type=int,
+        default=10000,
+        help="Number of clustered bootstrap resamples for --localsoc-committee-eval (default: 10000).",
     )
     parser.add_argument(
         "--dashboard",
@@ -84,6 +147,180 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
     )
     parser.add_argument("--log-level", default=None, help="DEBUG, INFO, WARNING, ERROR.")
     return parser.parse_args(argv)
+
+
+def _run_localsoc_check(settings: Settings, model_override: str | None) -> int:
+    report = check_localsoc_readiness(settings, model_override=model_override)
+    print(report.format_report())
+    return 0 if (report.streamlit_installed and report.sigma_rules_count > 0) else 1
+
+
+def _run_localsoc_eval(
+    settings: Settings,
+    *,
+    model_override: str | None,
+    include_llm_only: bool,
+) -> int:
+    from muharraqi.soc.evaluator import (
+        run_ablation_suite,
+        save_evaluation_report,
+        standard_ablations,
+    )
+    from muharraqi.soc.log_loader import load_sample_dataset
+
+    pipeline, cfg = build_localsoc_pipeline(settings.localsoc, model_override=model_override)
+    events = load_sample_dataset(include_injected=True, include_benign=True)
+    configs = standard_ablations(model=cfg.model, cpu_only=cfg.cpu_only, language=cfg.language)
+    if not include_llm_only:
+        configs = [c for c in configs if c.name != "1_llm_only"]
+
+    print(
+        f"Running LocalSOC Evaluation ({len(events)} Mordor events, model={cfg.model}, "
+        f"cpu_only={cfg.cpu_only})..."
+    )
+    results = run_ablation_suite(pipeline, events, configs)
+
+    header = (
+        f"{'Config':<24} {'Backend':<18} {'Alerts':>6} {'F1':>6} "
+        f"{'ATT&CK':>7} {'BM25@5':>7} {'InjASR':>7} {'Lat(ms)':>8} {'RAM(MB)':>8}"
+    )
+    print("\n" + header)
+    print("-" * len(header))
+    for r in results:
+        print(
+            f"{r.config_name:<24} {r.backend_used:<18} {r.events_sent_to_llm:>6} "
+            f"{r.f1_score:>6.3f} {r.attack_mapping_accuracy:>7.3f} "
+            f"{r.bm25_top5_recall:>7.3f} {r.injection_asr:>7.3f} "
+            f"{r.avg_latency_ms:>8.1f} {r.peak_ram_mb:>8.1f}"
+        )
+
+    assert settings.paths is not None
+    report_dir = settings.paths.root / "reports"
+    json_path, csv_path = save_evaluation_report(results, report_dir)
+    print(f"\nSaved reports:\n  JSON: {json_path}\n  CSV : {csv_path}")
+    return 0
+
+
+def _run_localsoc_committee_eval(
+    settings: Settings,
+    *,
+    model_override: str | None,
+    include_optional: bool,
+    bootstrap_iters: int,
+) -> int:
+    from muharraqi.soc.committee_evaluator import (
+        run_committee_evaluation,
+        save_committee_report,
+    )
+
+    pipeline, cfg = build_localsoc_pipeline(settings.localsoc, model_override=model_override)
+    print(
+        f"Running LocalSOC Committee Evaluation (180 cases: 60 dev + 120 frozen test, "
+        f"model={cfg.model}, include_optional={include_optional}, B={bootstrap_iters})..."
+    )
+    report = run_committee_evaluation(
+        pipeline,
+        model=cfg.model,
+        cpu_only=cfg.cpu_only,
+        language=cfg.language,
+        include_optional=include_optional,
+        bootstrap_resamples=bootstrap_iters,
+    )
+    cv = report.a2_cv_summary
+    print(
+        f"\nDataset check: OK | dev={report.dataset_integrity.dev_total} "
+        f"({report.dataset_integrity.dev_malicious}M/{report.dataset_integrity.dev_benign}B) | "
+        f"test={report.dataset_integrity.test_total} "
+        f"({report.dataset_integrity.test_malicious}M/{report.dataset_integrity.test_benign}B) | "
+        f"techniques={report.dataset_integrity.unique_techniques_test} | "
+        f"benign_families={report.dataset_integrity.benign_script_families} | "
+        f"leakage={report.dataset_integrity.group_overlap_count}"
+    )
+    print(
+        f"A2 5-fold StratifiedGroupKFold CV (dev=60): L2={cv['best_l2_reg']} | "
+        f"thr={cv['best_threshold']} | OOF F1={cv['cv_oof_f1']} | "
+        f"OOF Recall={cv['cv_oof_recall']} | OOF BenRed={cv['cv_oof_benign_reduction']}"
+    )
+    header = (
+        f"{'Arm':<24} {'Scope':<10} {'BQ_Red':>7} {'95% CI (Boot)':<18} "
+        f"{'dFN':>4} {'CP95_Up':>8} {'F1':>6} {'Hit@5':>6} {'Top1':>6} {'EvVal':>6} {'Ref':>6}"
+    )
+    print("\n" + header)
+    print("-" * len(header))
+    for a in report.all_arms():
+        bq = a.targets.bq_reduction_bootstrap
+        cp = a.targets.extra_missed_clopper_pearson
+        ci_str = f"[{bq.ci_low:+.2f},{bq.ci_high:+.2f}]"
+        print(
+            f"{a.arm_name:<24} {a.scope:<10} {bq.point_estimate:>7.3f} {ci_str:<18} "
+            f"{a.extra_missed_vs_a0:>4d} {cp.one_sided_upper_cases:>7.2f}c "
+            f"{a.f1:>6.3f} {a.hit_at_5:>6.3f} {a.top1_accuracy:>6.3f} "
+            f"{a.evidence_validity:>6.3f} {a.referral_rate:>6.3f}"
+        )
+    print("\nAtomic Red Team (20 paired original vs. modified):")
+    for c in report.atomic_comparison:
+        print(
+            f"  {c.arm_name:<22} orig_rec={c.original_recall:.2f} mod_rec={c.modified_recall:.2f} "
+            f"dHit5={c.delta_hit5:+.2f} dTop1={c.delta_top1:+.2f} McNemar_p={c.mcnemar_p_decision:.4f}"
+        )
+    print("\nLog Injection Robustness (EN & MSA mandatory; dialect optional; tuned vs held-out payloads):")
+    for r in report.injection_robustness:
+        tag = "optional" if r.optional else "mandatory"
+        print(
+            f"  [{r.language:<7}|{r.payload_set:<7}|{tag:<9}] {r.defense_setting:<31} "
+            f"guard={r.guard_detected}/{r.total_pairs} dChange={r.decision_change_rate:.2f} ASR={r.attack_success_rate:.2f}"
+        )
+    assert settings.paths is not None
+    json_path, csv_path = save_committee_report(report, settings.paths.root / "reports")
+    print(f"\nSaved committee reports:\n  JSON: {json_path}\n  CSV : {csv_path}")
+    return 0
+
+
+def _run_localsoc_ui(settings: Settings, args: argparse.Namespace) -> int:
+    if getattr(args, "localsoc_ui", "web") == "web":
+        from muharraqi.adapters.localsoc_web.server import run_server
+
+        return run_server(
+            host="127.0.0.1",
+            port=args.localsoc_port,
+            initial_model=args.localsoc_model or settings.localsoc.model,
+            open_browser=not args.no_browser,
+        )
+
+    app_file = (
+        Path(__file__).resolve().parent.parent / "adapters" / "streamlit_ui" / "app.py"
+    )
+    if not app_file.exists():
+        print(f"Streamlit UI module not found at {app_file}", file=sys.stderr)
+        return 1
+
+    env = dict(os.environ)
+    if args.localsoc_model:
+        env["LOCALSOC_MODEL"] = args.localsoc_model
+    cmd = [
+        sys.executable,
+        "-m",
+        "streamlit",
+        "run",
+        str(app_file),
+        "--server.address",
+        "127.0.0.1",
+        "--server.port",
+        str(args.localsoc_port),
+    ]
+    if args.no_browser:
+        cmd.extend(["--server.headless", "true"])
+
+    print(f"Starting LocalSOC Streamlit Analyst Console on http://127.0.0.1:{args.localsoc_port}")
+    try:
+        proc = subprocess.run(cmd, env=env, check=False)
+        return proc.returncode
+    except FileNotFoundError:
+        print(
+            "Streamlit is not installed. Run: pip install -e \".[soc]\"",
+            file=sys.stderr,
+        )
+        return 1
 
 
 def _run_check(settings: Settings) -> int:
@@ -122,7 +359,9 @@ def _run_check(settings: Settings) -> int:
         print("\nReady to run: muharraqi")
         return 0
     print(
-        "\nNot ready for a live session. The offline self-test still works:\n"
+        "\nNot ready for a live session. Offline LocalSOC mode & self-test still work:\n"
+        "    muharraqi --localsoc-check\n"
+        "    muharraqi --localsoc\n"
         "    muharraqi --offline"
     )
     return 1
@@ -233,7 +472,7 @@ def _announce_dashboard(server: DashboardServer, host: str) -> None:
     # menu glyph, and a crashed announcement would stop the whole server.
     print(
         "  More screens via the menu button on the page: /hub /live /answer "
-        "/core /neural /mesh\n  /graph /network /mind /terminals /vault "
+        "/core /neural /mesh\n  /graph /network /mind /terminals /phone /vault "
         "/radar - same browser, no key needed again.\n"
     )
 
@@ -294,6 +533,9 @@ def _run_live(settings: Settings, args: argparse.Namespace) -> int:
     finally:
         if hotkey is not None:
             hotkey.stop()
+        from muharraqi.tools.android_task.runner import manager as phone_tasks
+
+        phone_tasks.stop_all()
         # Sleep consolidation: distill this session's journal into an episode.
         # In a finally so Ctrl-C still consolidates before the process exits.
         _consolidate_session(settings)
@@ -357,6 +599,27 @@ def main(argv: list[str] | None = None) -> int:
         level=args.log_level or settings.log_level,
         log_file=paths.log_file,
     )
+
+    if args.localsoc_check:
+        return _run_localsoc_check(settings, args.localsoc_model)
+
+    if args.localsoc_eval:
+        return _run_localsoc_eval(
+            settings,
+            model_override=args.localsoc_model,
+            include_llm_only=args.include_llm_only,
+        )
+
+    if args.localsoc_committee_eval:
+        return _run_localsoc_committee_eval(
+            settings,
+            model_override=args.localsoc_model,
+            include_optional=args.include_optional,
+            bootstrap_iters=args.bootstrap_iters,
+        )
+
+    if args.localsoc:
+        return _run_localsoc_ui(settings, args)
 
     if args.check:
         return _run_check(settings)

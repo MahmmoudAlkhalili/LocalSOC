@@ -209,6 +209,7 @@ def test_video_rotates_to_the_next_key_on_quota(
 def test_a_document_is_redirected_to_file_processor(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    monkeypatch.setattr(video_module, "_api_keys", lambda: ["test-key"])
     doc = tmp_path / "notes.txt"
     doc.write_text("text", encoding="utf-8")
     result = video_understand({"path": str(doc)}, _context())
@@ -217,6 +218,7 @@ def test_a_document_is_redirected_to_file_processor(
 
 
 def test_a_missing_clip_is_a_plain_failure(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(video_module, "_api_keys", lambda: ["test-key"])
     result = video_understand({"path": "no-such-clip.mp4"}, _context())
     assert result.failed
     assert "could not find" in result.text.lower()

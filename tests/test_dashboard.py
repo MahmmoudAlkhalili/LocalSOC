@@ -247,7 +247,7 @@ def _http(tmp_path, **kwargs):
 _SCREEN_ROUTES = (
     "/dash", "/hub", "/live", "/answer", "/core", "/neural", "/brain",
     "/mesh", "/graph", "/network", "/2brain", "/mind", "/terminals",
-    "/vault", "/radar", "/welcome",
+    "/vault", "/radar", "/welcome", "/phone",
 )
 
 
@@ -257,6 +257,57 @@ def test_every_screen_is_served_with_the_key(tmp_path) -> None:
         response = client.get(route, params={"key": server.token})
         assert response.status_code == 200, route
         assert "__TOKEN__" not in response.text, f"{route} leaked the placeholder"
+
+
+def test_phone_routes_require_auth_and_custom_mutation_header(tmp_path) -> None:
+    hub, server, client = _http(tmp_path)
+    calls = []
+    hub.on_phone = lambda params: calls.append(params) or {"state": "running"}
+    hub.on_phone_screen = lambda job_id: b"jpeg-test"
+    for route in ("/phone-data", "/api/phone/screen"):
+        assert client.get(route).status_code == 401
+    assert client.post("/api/phone", json={"action": "stop"}).status_code == 401
+    client.get("/phone", params={"key": server.token})
+    assert client.post("/api/phone", json={"action": "stop"}).status_code == 403
+    assert calls == []
+    response = client.post("/api/phone", headers={"X-Muharraqi-Phone": "1"},
+                           json={"action": "approve", "job_id": "job", "token": "one-use"})
+    assert response.status_code == 200
+    assert calls[-1]["token"] == "one-use"
+    assert response.headers["cache-control"] == "no-store"
+    screen = client.get("/api/phone/screen?job_id=job")
+    assert screen.content == b"jpeg-test" and screen.headers["cache-control"] == "no-store"
+
+
+def test_phone_api_rejects_invalid_bodies_and_reports_blockers(tmp_path) -> None:
+    hub, server, client = _http(tmp_path)
+    headers = {"Authorization": f"Bearer {server.token}", "X-Muharraqi-Phone": "1"}
+    assert client.post("/api/phone", json={}, headers=headers).status_code == 503
+    hub.on_phone = lambda params: {"state": "idle"}
+    assert client.post("/api/phone", json=[], headers=headers).status_code == 400
+    assert client.post("/api/phone", content="not json", headers=headers).status_code == 400
+    assert client.post("/api/phone", content="x" * 17000, headers=headers).status_code == 413
+    def blocked(params):
+        raise RuntimeError("phone unavailable")
+    hub.on_phone = blocked
+    response = client.post("/api/phone", json={"action": "start"}, headers=headers)
+    assert response.status_code == 409 and response.json()["error"] == "phone unavailable"
+
+
+def test_main_and_phone_share_voice_status_and_worker(tmp_path) -> None:
+    hub, server, client = _http(tmp_path)
+    hub.on_phone = lambda params: {"id": "shared-job", "state": "running"}
+    hub.on_voice_status = lambda: {"enabled": True, "connected": True,
+                                   "microphone_streaming": True, "muted": False}
+    main = client.get("/dash", params={"key": server.token})
+    assert 'id="main-phone-status"' in main.text and 'href="/phone"' in main.text
+    phone = client.get("/phone")
+    assert 'id="voice-state"' in phone.text and 'id="manual"' in phone.text
+    assert "__TOKEN__" not in phone.text
+    result = client.get("/phone-data").json()
+    assert result["id"] == "shared-job" and result["voice"]["microphone_streaming"] is True
+    hub.on_voice_status = None
+    assert client.get("/phone-data").json()["voice"]["enabled"] is False
 
 
 def test_a_screen_without_key_or_cookie_is_refused(tmp_path) -> None:

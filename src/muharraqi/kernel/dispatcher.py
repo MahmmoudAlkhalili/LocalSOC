@@ -13,8 +13,9 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
+from typing import Any
 
 from muharraqi.core.ports import Presenter
 from muharraqi.core.tools import ToolCall, ToolInvocation, ToolResult
@@ -36,10 +37,13 @@ class ToolDispatcher:
         *,
         max_workers: int = 8,
         system_message: Callable[[str], None] | None = None,
+        phone_status: Callable[[Mapping[str, Any]], None] | None = None,
     ) -> None:
         self._registry = registry
         self._presenter = presenter
-        self._context = ToolContext(presenter=presenter, system_message=system_message)
+        self._context = ToolContext(
+            presenter=presenter, system_message=system_message, phone_status=phone_status,
+        )
         # A dedicated pool rather than asyncio's shared default executor. A tool
         # that overruns its timeout keeps running on its thread - it cannot be
         # force-killed - and the event loop joins its *default* executor before

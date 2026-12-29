@@ -41,6 +41,7 @@ from muharraqi.kernel.backoff import BackoffPolicy
 from muharraqi.kernel.engine import ConversationEngine
 from muharraqi.kernel.personality import BASE_PERSONALITY
 from muharraqi.kernel.prompt import AssembledPrompt, PromptContext, assemble
+from muharraqi.tools.context import ToolContext
 from muharraqi.tools.registry import ToolRegistry, default_registry
 
 __all__ = [
@@ -49,6 +50,7 @@ __all__ = [
     "build_offline_engine",
     "build_registry",
     "connect_dashboard",
+    "connect_phone_board",
     "with_dashboard",
 ]
 
@@ -102,6 +104,7 @@ def connect_dashboard(hub: DashboardHub, engine: ConversationEngine) -> None:
     hub.on_command = deliver
     hub.on_interrupt = engine.interrupt
     hub.on_voice = deliver_voice
+    hub.on_voice_status = engine.voice_status
     hub.on_mute = engine.toggle_mute
 
     # The restored boards. Wired here, in the composition root, so the
@@ -115,8 +118,12 @@ def connect_dashboard(hub: DashboardHub, engine: ConversationEngine) -> None:
     hub.tool_names = tuple(default_registry.names())
     hub.on_terminal_snapshot = terminal_board.snapshot
     # The hub is itself a Presenter, so board actions log to the dashboard.
-    board_context = ToolContext(presenter=hub, system_message=engine.post_system_message)
+    board_context = ToolContext(
+        presenter=hub, system_message=engine.post_system_message,
+        phone_status=engine.post_phone_status,
+    )
     hub.on_terminal = lambda params: terminal_board.board_action(params, board_context)
+    connect_phone_board(hub, board_context)
 
     def claude_report() -> str:
         def on_done(outcome: claude_code.Outcome) -> None:
@@ -131,6 +138,17 @@ def connect_dashboard(hub: DashboardHub, engine: ConversationEngine) -> None:
         return job.id
 
     hub.on_claude_report = claude_report
+
+
+def connect_phone_board(hub: DashboardHub, context: ToolContext | None = None) -> None:
+    """Wire the phone board independently of the voice engine/microphone."""
+    from muharraqi.tools.android_task.board import board_action
+    from muharraqi.tools.android_task.runner import manager
+
+    phone_context = context or ToolContext(presenter=hub)
+    hub.on_phone = lambda params: board_action(params, phone_context)
+    hub.on_phone_screen = manager.screen
+    hub.on_phone_shutdown = manager.stop_all
 
 
 def build_registry(*, registry: ToolRegistry | None = None) -> ToolRegistry:

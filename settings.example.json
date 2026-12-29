@@ -3,17 +3,24 @@
     "Copy this to data/config/settings.json and edit. Every key is optional;",
     "anything absent uses the built-in default. Unknown keys are rejected at",
     "startup rather than silently ignored.",
-    "The API key does NOT belong here - this file is meant to stay shareable.",
-    "Put it in the environment (GEMINI_API_KEY) or in data/config/secrets.json",
-    "as {\"api_key\": \"...\"}.",
-    "system_instruction: null (or absent) uses the built-in محرقي personality",
-    "from kernel/personality.py. A string replaces only the base personality -",
-    "the dynamic prompt steps (time, identity, capability manifest, discipline)",
-    "are still injected around it.",
+    "LocalSOC offline mode uses the 'localsoc' section and needs NO cloud API key.",
     "Delete this _comment key before use."
   ],
 
   "log_level": "INFO",
+
+  "localsoc": {
+    "enabled": true,
+    "ollama_url": "http://127.0.0.1:11434",
+    "model": "qwen2.5:3b",
+    "cpu_only": true,
+    "guard_enabled": true,
+    "top_k_candidates": 5,
+    "language": "ar",
+    "chainsaw_path": null,
+    "sigma_rules_dir": null,
+    "mitre_path": null
+  },
 
   "realtime": {
     "model": "models/gemini-2.5-flash-native-audio-preview-12-2025",
@@ -25,7 +32,7 @@
     "input_device": null,
     "output_device": null,
     "capture_block_frames": 1024,
-    "suppress_microphone_while_speaking": true
+    "suppress_microphone_while_speaking": false
   },
 
   "proactive": {
@@ -37,7 +44,7 @@
   },
 
   "push_to_talk": {
-    "enabled": true,
+    "enabled": false,
     "hotkey": "ctrl+alt",
     "idle_close_seconds": 30.0
   },
